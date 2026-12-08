@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.10.0 (2026-12-08)
+
+- Updating by reply works for people who have only the desktop app. When `claude` is not on PATH, the skill now runs the two update commands through `"$CLAUDE_CODE_EXECPATH"`, which the app sets to its own copy of Claude Code. Checked in a desktop session: both commands ran through that path.
+- FactCheck no longer offers the Gemini heads. agy 1.5.26 gives a model in print mode `search_web` but no page-reading tool (checked on Gemini 4 Neon and on Hydrogen through the `factcheck` project), so a Gemini head cannot open a source and every verdict comes back `unverifiable`. The heads still exist; the skill tells Claude to say this before running one at the user's request. ThinkTank is not affected.
+- `gemini-flash` (Gemini 3.8 Flash) is described as what it now is: a head for an older agy. agy 1.5.26 no longer lists the model; the fallback chain of `gemini` skips a model agy does not offer, so nothing changes in a run.
+- Checked, no change needed: the ThinkTank skill description is 1,075 characters, under the 1,536 characters Claude Code keeps per skill in its listing.
+
 ## 1.9.0 (2026-12-08)
 
 - The reminder line is on by default. Every prompt now carries one fixed line, about 50 tokens, that says when a panel or a fact-check applies and when it does not. Reason: the 1.8.0 measurement. On four prompts that should start a panel, Opus asked for the skill in 4 of 12 runs without the line and in 10 of 12 with it, and neither model asked for a skill on any of 27 runs of prompts that should not start one. To stop it, ask Claude to "turn the thinktank reminder off", or run `heads.py reminder off`: it creates `~/.config/thinktank/reminder-off`. The switch file of 1.7 and 1.8 (`~/.config/thinktank/reminder`) is no longer read. If you registered `hooks/thinktank-check.sh` by hand before 1.7.0, remove that entry from your settings, or you get the line twice.
