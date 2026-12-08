@@ -91,7 +91,7 @@ Only Claude Code is required. The skills detect what else is installed and size 
 |-----------|-------|
 | Claude Code only | Opus (and Sonnet) heads via the Agent tool; works, but one model family shares blind spots |
 | + [codex CLI](https://github.com/openai/codex), signed in | codex heads (`gpt-6.2-sol`, low effort) carry the repeats, Opus adds a second family; recommended |
-| + `agy` (Antigravity CLI) | adds a Gemini head: `gemini` (Gemini 4 Neon), and on request or as a fallback `gemini-hydrogen` (Gemini 4 Hydrogen) or `gemini-flash` (Gemini 3.8 Flash) |
+| + `agy` (Antigravity CLI) | adds a Gemini head: `gemini` (Gemini 4 Neon). When Neon is out of quota or your `agy models` does not list it, that job falls back to `gemini-hydrogen` (Gemini 4 Hydrogen), then `gemini-flash` (Gemini 3.8 Flash), and the report names the model that answered |
 | + `OPENROUTER_API_KEY` in the environment | OpenRouter heads (`or-gpt`, `or-gemini`, `or-deepseek`): other model families without installing their CLIs; paid per call |
 | + [OpenCode](https://opencode.ai) CLI, 1.x or 2.x | any model you have set up in OpenCode, once you add a head for it (below) |
 | + a local model server: [Ollama](https://ollama.com), [LM Studio](https://lmstudio.ai) (or LM Studio Bionic), llama.cpp, vLLM, Jan | local heads you add yourself (below): private and free per call, but weaker than hosted models; ThinkTank only, never picked automatically |
@@ -147,6 +147,18 @@ The file by hand, with an OpenCode head and a different OpenRouter model:
 
 OpenRouter and local heads take an optional `params` object that is merged into each request: into the request body for OpenRouter and OpenAI-compatible servers (for example `{"provider": {"order": ["deepinfra"]}, "temperature": 0.2}`, or `{"plugins": [{"id": "web", "engine": "native"}]}` to make factcheck use the model's own web search), into `options` for Ollama (for example `{"temperature": 0.2}`). It cannot replace the model, the prompt, streaming, or the context and answer limits that the checks rely on.
 
+### Fallback heads
+
+A head can name up to three other heads to try when it fails with a quota error or its model is gone:
+
+```
+python3 scripts/heads.py set gemini '{"fallback": ["gemini-hydrogen", "gemini-flash"]}'
+```
+
+That is the shipped setting for `gemini`. The job keeps its name (`gemini-1`), the log of the attempt that gave way stays as `log/gemini-1.attempt1.log`, and the meta file records `requested_model`, `answered_by`, `fallback_reason` and `attempts`, so a report never files an answer under the wrong model. A timeout, a refusal or an empty answer does not trigger a fallback. The shipped registry only falls back within one channel; a fallback you add on OpenRouter costs money each time it fires. Not for Agent-tool or command heads.
+
+Large briefs: agy heads read the brief from stdin, in parts of 150,000 bytes (agy 1.5.26 cuts a single message at about 191 KB and answers as if nothing happened), so a 300 KB review brief reaches Gemini whole. This needs an agy with `--input-format`; an older one gets the brief as an argument and refuses over 100,000 bytes. OpenCode heads still refuse briefs over 100,000 bytes.
+
 ### Local models (Ollama, LM Studio, llama.cpp, vLLM, Jan)
 
 ```json
@@ -191,7 +203,7 @@ To tell you about new versions, the plugin fetches its own `plugin.json` from Gi
 - `agents/web-checker.md` the FactCheck Opus head: WebSearch, WebFetch, Read and Write only
 - `scripts/heads.json` head registry, `scripts/heads.py` registry loader, channel detection, the OpenRouter, OpenCode, local and command channels, and the update check
 - `scripts/thinktank.sh` parallel runner (writes `out/<head>.md` + `.meta.json`), `scripts/ledger.py`
-- `scripts/factcheck.py` (setup, init, extract, prep, run, collect, packet, rehearse, pro; see its docstring). `factcheck.py setup` creates a restricted agy project `factcheck` (read_url + search_web only).
+- `scripts/factcheck.py` (setup, init, extract, prep, run, collect, packet, rehearse, pro, misses; see its docstring). `factcheck.py setup` creates a restricted agy project `factcheck` (read_url + search_web only).
 - `hooks/thinktank-check.sh` UserPromptSubmit reminder.
 
 Runs go to `~/.local/share/thinktank/runs/`, ledgers to `~/.claude/thinktank/` (or `$CLAUDE_CONFIG_DIR/thinktank/` when you run Claude Code with a separate config directory; override with `THINKTANK_LEDGER`, `FACTCHECK_LEDGER`).

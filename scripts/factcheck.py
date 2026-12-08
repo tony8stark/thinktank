@@ -14,15 +14,18 @@ matrix, the GPT Pro handoff packet and the ledger.
   packet  <run> [--revised FILE] [--parent RUN]   render handoff.md for GPT Pro from verdicts.json
   rehearse <run> [--head sol@ultra] [--timeout S] run the handoff on one codex head before GPT Pro sees it
   pro     <run> --round N --reply FILE            count GPT Pro's findings against our verdicts, log misses
+  misses  [--kind K] [--run SUBSTRING] [--since YYYY-MM-DD] [--list]   summarize or list recorded misses
 
 SPEC is a comma list of name[@effort][:count], e.g. "sol:3,gemini:1,opus:1".
 Names come from heads.json (see heads.py list): codex, agy, opencode, openrouter, local, command heads run here; agent heads
 (opus sonnet fable) are launched by the orchestrator with the Agent tool (general-purpose).
 Default codex head is sol (gpt-6.2-sol). astra (gpt-6.2-astra) is opt-in only."""
-import sys, os, re, json, glob, time, hashlib, shutil, subprocess, unicodedata, difflib
+import sys, os, re, json, glob, time, hashlib, shutil, subprocess, unicodedata, difflib, argparse
 import urllib.request, urllib.error, urllib.parse, html.parser, ipaddress, socket, tempfile
 import http.server, threading, select
 from concurrent.futures import ThreadPoolExecutor
+from collections import Counter
+from datetime import date
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.join(os.path.dirname(HERE), "skills", "factcheck")
@@ -144,6 +147,11 @@ def parse_spec(spec):
 
 RISKY = re.compile(r"(\$|€|£|₴|%|\b\d[\d,.]*\b|\b(?:must|required|mandatory|cannot|can't|only|always|never|"
                    r"deadline|penalt\w*|fine[sd]?|within|no later than|exempt\w*|eligible|free of charge|visa)\b)", re.I)
+COMPLETENESS_MARKER = re.compile(
+    r"\b(?:all|every|only|sole|none|no other|complete list|full list|"
+    r"(?:у|в)сі\w*|кожен|кожн\w*|єдин\w*|жоден|жодн\w*|повн\w+\s+(?:перелік|список)\w*|лише|тільки)\b",
+    re.I,
+)
 
 
 def norm(s):
@@ -160,6 +168,7 @@ def load_claims(run):
     for c in claims:
         for k in ("id", "span", "claim"):
             if not c.get(k): die(f"claim {c} lacks '{k}'")
+        if c.get("kind") != "completeness": c.pop("kind", None)
         if c["id"] in ids: die(f"duplicate claim id {c['id']}")
         ids.add(c["id"])
         c.setdefault("stakes", "standard"); c.setdefault("para", "")
@@ -182,13 +191,36 @@ def coverage_report(run, claims):
     return warn
 
 
+def completeness_report(src, claims):
+    """Hint at sentences whose completeness markers have no completeness claim."""
+    covered = [" ".join(c["span"].split()).casefold() for c in claims if c.get("kind") == "completeness"]
+    count = 0
+    for para in split_paragraphs(src):
+        m = re.match(r"\[(¶\d+)\] (.*)", para, re.S)
+        if not m:
+            continue
+        body = " ".join(m[2].split())
+        for sent in re.split(r"(?<=[.!?…])\s+", body):
+            if COMPLETENESS_MARKER.search(sent):
+                folded = sent.casefold()
+                if any(span and (span in folded or folded in span) for span in covered):
+                    continue
+                count += 1
+                if count <= 20:
+                    print(f"COMPLETENESS? {m[1]}: {sent[:160]}")
+    if count > 20:
+        print(f"... and {count - 20} more")
+    return count
+
+
 def render_claims(claims, offset):
     rot = claims[offset:] + claims[:offset]
     out = []
     for c in rot:
         scope = f" | scope: {c['scope']}" if c.get("scope") else ""
+        marker = "[COMPLETENESS] " if c.get("kind") == "completeness" else ""
         out.append(f"- {c['id']} [{c.get('para') or '?'}] stakes={c['stakes']}{scope}\n"
-                   f"  text: \"{c['span']}\"\n  claim: {c['claim']}")
+                   f"  text: \"{c['span']}\"\n  claim: {marker}{c['claim']}")
     return "\n".join(out)
 
 
@@ -214,7 +246,7 @@ def cmd_prep(args):
         status, message = headreg.ensure_agy_project("factcheck", ["read_url(*)", "search_web(*)"], AGY_DIR)
         if status == "error": die(message + "; run setup first")
         print(message)
-    claims = load_claims(run)
+    claims = all_claims = load_claims(run)
     only = opt(args, "--only")
     if only:
         keep = set(only.split(",")); claims = [c for c in claims if c["id"] in keep]
@@ -223,6 +255,7 @@ def cmd_prep(args):
     tpl = open(os.path.join(SKILL, "brief-check.md")).read()
     ctx = open(os.path.join(run, "context.md")).read().strip()
     src = open(os.path.join(run, "source.md")).read().strip()
+    hints = completeness_report(src, all_claims)
     deep = ("\n# Escalation pass\nThese claims were left unresolved or disputed by a first round of checkers. "
             "Go past the first search result: find the issuing authority's own page or the legal text, look for "
             "amendments, transition rules and exceptions, and say explicitly which period each source covers.\n") if "--deep" in args else ""
@@ -260,7 +293,8 @@ def cmd_prep(args):
     for old in old_briefs.keys() - {j["job"] + ".md" for j in jobs}:
         os.remove(os.path.join(run, "briefs", old))
     agents = [h for h in heads if h["channel"] == "agent"]
-    print(f"prep: {len(claims)} claims in {len(chunks)} chunk(s), {n} heads ({spec}), {len(jobs)} jobs; {warn} coverage warnings")
+    print(f"prep: {len(claims)} claims in {len(chunks)} chunk(s), {n} heads ({spec}), {len(jobs)} jobs; "
+          f"{warn} coverage warnings; {hints} completeness hints")
     if agents: print("Agent heads to launch yourself (Agent tool, subagent_type general-purpose): "
                      + ", ".join(f"{h['head']} (model {h['model']})" for h in agents))
 
@@ -286,87 +320,88 @@ def run_codex(cmd, stdin, logf, cwd, timeout):
     return rc
 
 
+_AGY_FALLBACK_PROJECT_LOCK = threading.Lock()
+
+
 def run_head(run, h, timeout):
     job = h["job"]
     out = os.path.join(run, "out", job + ".md"); meta = out[:-3] + ".meta.json"
     log = os.path.join(run, "log", job + ".log"); brief = os.path.join(run, "briefs", job + ".md")
-    start = time.time(); status = "ok"; p = c = r = cost = None
-    try:
-        if os.path.exists(out) and os.path.getsize(out) and (jload(meta, {}) or {}).get("status") == "ok":
-            return f"skip {job}"
+    if os.path.exists(out) and os.path.getsize(out) and (jload(meta, {}) or {}).get("status") == "ok":
+        return f"skip {job}"
+    if os.path.exists(out): os.remove(out)
+    for old_log in glob.glob(glob.escape(os.path.join(run, "log", job)) + ".attempt*.log"):
+        os.remove(old_log)
+    start = time.time()
+    names = headreg.fallback_chain(h["name"], REGISTRY)[1:]
+    candidates = [h] + [dict(REGISTRY[n], name=n, effort=REGISTRY[n].get("effort", "-"))
+                        for n in names if REGISTRY[n].get("web")]
+    first_reason = None
+    for attempts, candidate in enumerate(candidates, 1):
+        ch, model, effort = (candidate[k] for k in ("channel", "model", "effort"))
+        status = "ok"; p = c = r = cost = None
+        try:
+            with open(log, "w", encoding="utf-8") as lf, open(brief, encoding="utf-8") as bf:
+                if ch == "codex":
+                    scr = os.path.join(run, "tmp", job); os.makedirs(scr, exist_ok=True)
+                    ans = os.path.join(scr, "answer.md")
+                    if os.path.exists(ans): os.remove(ans)
+                    cmd = ["codex", "exec", "--skip-git-repo-check", "-s", "read-only", "-m", model,
+                           "-c", f'model_reasoning_effort="{effort}"', "-c", 'web_search="live"', "-c", NO_NOTIFY, "-o", ans, "-"]
+                    rc = run_codex(cmd, bf, lf, scr, timeout)
+                    if rc == 0 and os.path.exists(ans) and os.path.getsize(ans): shutil.copy(ans, out)
+                    else: status = "error"
+                    lf.flush(); p, c, r = codex_tokens(log)
+                else:
+                    prompt = bf.read()
+                    size = len(prompt.encode("utf-8"))
+                    if ch == "opencode" and size > 100000:
+                        raise ValueError(f"brief too large for argv: {size} bytes")
+                    if ch == "agy":
+                        # prep creates the scoped project for primary agy jobs, not for cross-channel fallbacks.
+                        if h["channel"] != "agy":
+                            with _AGY_FALLBACK_PROJECT_LOCK:
+                                ready, msg = headreg.ensure_agy_project("factcheck", ["read_url(*)", "search_web(*)"], AGY_DIR)
+                            if ready == "error": raise ValueError(msg)
+                        os.makedirs(AGY_DIR, exist_ok=True)
+                        status, p, c, r, cost = headreg.call_agy(candidate, prompt, out, lf, timeout,
+                                                               web=True, cwd=AGY_DIR, project="factcheck")
+                    elif ch in headreg.CALLS:
+                        scr = os.path.join(run, "tmp", job); os.makedirs(scr, exist_ok=True)
+                        call = headreg.CALLS[ch]
+                        kw = {"cwd": scr} if ch in ("opencode", "command") else {}
+                        config = dict(REGISTRY[candidate["name"]], model=model, effort=effort)
+                        status, p, c, r, cost = call(config, prompt, out, lf, timeout, web=True, effort=effort, **kw)
+                    else:
+                        raise ValueError(f"unknown channel: {ch}")
+                if status == "ok" and not (os.path.isfile(out) and os.path.getsize(out)): status = "error"
+                if status != "ok": lf.write("\nhead failed\n")
+        except headreg.RegistryError:
+            raise
+        except Exception as e:
+            status = "error"
+            with open(log, "a", encoding="utf-8") as lf: lf.write(f"{type(e).__name__}: {e}\n")
+        if status == "ok": break
         if os.path.exists(out): os.remove(out)
-        with open(brief) as bf, open(log, "w") as lf:
-            prompt = bf.read(); bf.seek(0)
-            size = len(prompt.encode("utf-8"))
-            if h["channel"] in ("agy", "opencode") and size > 100000:
-                raise ValueError(f"brief too large for argv: {size} bytes")
-            if h["channel"] == "codex":
-                scr = os.path.join(run, "tmp", job); os.makedirs(scr, exist_ok=True)
-                ans = os.path.join(scr, "answer.md")
-                if os.path.exists(ans): os.remove(ans)
-                cmd = ["codex", "exec", "--skip-git-repo-check", "-s", "read-only", "-m", h["model"],
-                       "-c", f'model_reasoning_effort="{h["effort"]}"', "-c", 'web_search="live"', "-c", NO_NOTIFY, "-o", ans, "-"]
-                rc = run_codex(cmd, bf, lf, scr, timeout)
-                if rc == 0 and os.path.exists(ans) and os.path.getsize(ans): shutil.copy(ans, out)
-                else: status = "error"
-                lf.flush(); p, c, r = codex_tokens(log)
-            elif h["channel"] in headreg.CALLS:
-                scr = os.path.join(run, "tmp", job); os.makedirs(scr, exist_ok=True)
-                call = headreg.CALLS[h["channel"]]
-                kw = {"cwd": scr} if h["channel"] in ("opencode", "command") else {}
-                status, p, c, r, cost = call(dict(REGISTRY[h["name"]], model=h["model"], effort=h["effort"]), prompt, out, lf, timeout,
-                                             web=True, effort=h["effort"], **kw)
-            elif h["channel"] == "agy":
-                os.makedirs(AGY_DIR, exist_ok=True)
-                cmd = ["agy", "-p", prompt, "--project", "factcheck", "--model", h["model"],
-                       "--output-format", "json", "--print-timeout", f"{timeout}s"]
-                rc, raw = headreg.run_agy(cmd, timeout, lf, AGY_DIR)
-                lf.flush()
-                # Read the merged log for stderr diagnostics, excluding response payloads below.
-                with open(log) as logged: diagnostic = logged.read()
-                response_lines = {}
-                for line in raw.splitlines():
-                    try: obj = json.loads(line)
-                    except ValueError: continue
-                    if isinstance(obj, dict) and ("response" in obj or "result" in obj):
-                        response_lines[line] = response_lines.get(line, 0) + 1
-                diagnostics = []
-                for line in diagnostic.splitlines():
-                    if response_lines.get(line, 0):
-                        response_lines[line] -= 1
-                        obj = json.loads(line)
-                        diagnostics.append(json.dumps({k: v for k, v in obj.items() if k not in ("response", "result")}))
-                    else: diagnostics.append(line)
-                diagnostic = "\n".join(diagnostics)
-                ans, u = None, {}
-                other = []
-                for line in raw.splitlines():
-                    try: d = json.loads(line)
-                    except ValueError: other.append(line); continue
-                    if not isinstance(d, dict) or not ("response" in d or "result" in d):
-                        other.append(line); continue
-                    ans = d.get("response") or d.get("result"); u = d.get("usage", {})
-                    other.append(json.dumps({k: v for k, v in d.items() if k not in ("response", "result")}))
-                if not isinstance(u, dict): raise ValueError("invalid agy usage")
-                if rc == 0 and isinstance(ans, str) and ans.strip() and "auto-denied" not in diagnostic + "\n".join(other):
-                    with open(out, "w") as f: f.write(ans.strip() + "\n")
-                else: status = "error"
-                p, c, r = u.get("input_tokens"), u.get("output_tokens"), u.get("thinking_tokens")
-            else:
-                raise ValueError(f"unknown channel: {h['channel']}")
-            if status != "ok": lf.write("\nhead failed\n")
-    except headreg.RegistryError:
-        raise
-    except Exception as e:
-        status = "error"
-        with open(log, "a") as lf: lf.write(f"{type(e).__name__}: {e}\n")
-    if status != "ok" and os.path.exists(out): os.remove(out)
-    data = {"head": job, "channel": h["channel"], "model": h["model"], "effort": h["effort"], "status": status,
+        if attempts == len(candidates): break
+        reason = headreg.failure_class(log)
+        if reason not in ("quota", "missing_model"): break
+        first_reason = first_reason or reason
+        archive = os.path.join(run, "log", f"{job}.attempt{attempts}.log")
+        os.replace(log, archive)
+    data = {"head": job, "channel": ch, "model": model, "effort": effort, "status": status,
             "latency_s": int(time.time() - start), "prompt_tok": p, "completion_tok": c, "reasoning_tok": r,
             "cost_usd": cost, "chars": os.path.getsize(out) if os.path.exists(out) else 0}
-    if h["channel"] == "openrouter": data["resolved_model"] = headreg.resolved_model(log) if status == "ok" else None
+    if ch == "openrouter": data["resolved_model"] = headreg.resolved_model(log) if status == "ok" else None
+    suffix = ""
+    if attempts > 1:
+        data.update(requested_head=h["name"], requested_model=h["model"],
+                    fallback_reason=first_reason, attempts=attempts)
+        if status == "ok":
+            data["answered_by"] = candidate["name"]
+            suffix = f" (fallback: {candidate['name']}, {first_reason})"
     jdump(data, meta)
-    return f"{status} {job} {int(time.time() - start)}s"
+    return f"{status} {job} {data['latency_s']}s{suffix}"
 
 
 def cmd_run(args):
@@ -481,8 +516,11 @@ def cmd_extract(args):
 
     try:
         with ThreadPoolExecutor(max_workers=min(6, len(jobs))) as ex:
+            # Merge whole claim objects in source order.
             items = [c for part in ex.map(work, jobs) for c in part]
     except ValueError as e: die(f"extraction failed: {e}", 1)
+    for c in items:
+        if c.get("kind") != "completeness": c.pop("kind", None)
     jdump(items, os.path.join(d, name + ".json"))
     print(f"extract: {len(items)} claims from {name} ({model}) -> {d}/{name}.json (reconcile with your own list, keep the union)")
 
@@ -883,6 +921,8 @@ def cmd_collect(args):
         auto_ok = (vals == {"supported"} and len(backed) >= 2 and (bool(strong) or (c["stakes"] == "low" and bool(good))))
         if c["stakes"] == "money" and not any(ev.get("_quote") == "match" for _, ev in strong):
             auto_ok = False; flags.append("WEAK_EVIDENCE")
+        if c.get("kind") == "completeness":
+            auto_ok = False; flags.append("COMPLETENESS")
         rows.append({"id": cid, "para": c.get("para"), "stakes": c["stakes"], "claim": c["claim"], "span": c["span"],
                      "verdicts": verdicts, "backed": backed, "flags": flags, "origins": origins, "auto_ok": auto_ok,
                      "review": not auto_ok, "items": per})
@@ -1050,7 +1090,8 @@ def cmd_packet(args):
     for v in vs:
         c = claims.get(v["id"], {}); e = (v.get("evidence") or [{}])[0]
         ev = f"{e.get('url', '')} \"{(e.get('quote') or '')[:160]}\"" if e else ""
-        L.append(f"| {v['id']} | {c.get('para', '')} | {c.get('claim', '').replace('|', '/')} | {v['status']} | {ev.replace('|', '/')} |")
+        kind = "[completeness] " if c.get("kind") == "completeness" else ""
+        L.append(f"| {v['id']} | {c.get('para', '')} | {kind}{c.get('claim', '').replace('|', '/')} | {v['status']} | {ev.replace('|', '/')} |")
     L += ["", "## Text under review" + (" (revised after the fact-check)" if revised else ""), "", text, ""]
     with open(os.path.join(run, "handoff.md"), "w") as f: f.write("\n".join(L))
     print(f"packet -> {run}/handoff.md ({len(vs)} claims: " + ", ".join(f"{k} {n}" for k, n in cnt.items() if n) + ")")
@@ -1133,6 +1174,10 @@ def is_pro_finding(f):
     return v not in PRO_OK
 
 
+def misses_path():
+    return os.path.join(os.path.dirname(LEDGER), "factcheck-misses.jsonl")
+
+
 def cmd_pro(args):
     """Record a GPT Pro round. With --reply FILE the counts come from its JSON findings, matched to our verdicts."""
     if not args or args[0].startswith("-") or not os.path.isdir(args[0]):
@@ -1154,7 +1199,7 @@ def cmd_pro(args):
             (flagged if v and v["status"] != "SUPPORTED" else missed if v else new).append(f)
         extra.update(pro_findings=len(found), pro_confirmations=len(confirmed), on_flagged_claims=len(flagged),
                      on_supported_claims=len(missed), outside_ledger=len(new))
-        misses = os.path.join(os.path.dirname(LEDGER), "factcheck-misses.jsonl")
+        misses = misses_path()
         with open(misses, "a") as fh:  # the regression set grows by itself: every Pro finding the stage did not flag
             for f in missed + new:
                 fh.write(json.dumps({"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "run": run, "round": rnd, **f}, ensure_ascii=False) + "\n")
@@ -1167,9 +1212,75 @@ def cmd_pro(args):
     ledger_line(run, "gpt-pro", extra)
 
 
+def cmd_misses(args):
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="backslashreplace")
+    parser = argparse.ArgumentParser(prog="factcheck.py misses")
+    parser.add_argument("--kind")
+    parser.add_argument("--run")
+    parser.add_argument("--since", metavar="YYYY-MM-DD")
+    parser.add_argument("--list", action="store_true", dest="list_rows")
+    opts = parser.parse_args(args)
+    if opts.since is not None:
+        try:
+            if date.fromisoformat(opts.since).isoformat() != opts.since:
+                raise ValueError
+        except ValueError:
+            parser.error("--since must be a date in YYYY-MM-DD format")
+
+    try:
+        fh = open(misses_path(), "rb")
+    except FileNotFoundError:
+        print("no misses recorded")
+        return
+    except OSError as e:
+        die(f"misses file could not open: {e}", 1)
+
+    def first(row, keys, default):
+        return next((str(row[k]) for k in keys if k in row and row[k] not in (None, "")), default)
+
+    labels, months, runs = Counter(), Counter(), Counter()
+    skipped = 0
+    with fh:
+        for line in fh:
+            try:
+                row = json.loads(line)
+            except (ValueError, RecursionError):
+                row = None
+            if not isinstance(row, dict):
+                skipped += 1
+                continue
+            label = str(row.get("kind") or str(row.get("verdict") or "").lower() or "unlabelled")
+            run = str(row.get("run") or "")
+            day = str(row.get("ts") or "")[:10]
+            if ((opts.kind and label != opts.kind) or (opts.run and opts.run not in run)
+                    or (opts.since and day < opts.since)):
+                continue
+            if opts.list_rows:
+                ref = first(row, ("ref", "id", "form_id", "fact_id"), "-")
+                problem = first(row, ("problem", "issue", "fix"), "")
+                print(day, os.path.basename(run.rstrip(os.sep)), ref, label, " ".join(problem.splitlines())[:160], sep="\t")
+            else:
+                labels[label] += 1
+                months[day[:7]] += 1
+                runs[run] += 1
+
+    if not opts.list_rows:
+        print(f"total rows: {sum(labels.values())}")
+        for title, counts in (("by label", labels), ("by month", months)):
+            print(f"{title}:")
+            for name in sorted(counts, key=lambda name: (-counts[name], name)):
+                print(f"{name}: {counts[name]}")
+        print("top runs:")
+        for run in sorted(runs, key=lambda r: (-runs[r], os.path.basename(r.rstrip(os.sep)), r))[:5]:
+            print(f"{os.path.basename(run.rstrip(os.sep))}: {runs[run]}")
+    if skipped:
+        print(f"skipped {skipped} unreadable lines")
+
+
 def main(args):
     cmds = {"available": cmd_available, "setup": cmd_setup, "init": cmd_init, "extract": cmd_extract, "prep": cmd_prep, "run": cmd_run,
-            "collect": cmd_collect, "packet": cmd_packet, "rehearse": cmd_rehearse, "pro": cmd_pro}
+            "collect": cmd_collect, "packet": cmd_packet, "rehearse": cmd_rehearse, "pro": cmd_pro, "misses": cmd_misses}
     try:
         headreg.registry()
         if not args or args[0] not in cmds: print(__doc__); return 2

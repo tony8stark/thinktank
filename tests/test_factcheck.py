@@ -194,6 +194,8 @@ def test_extract_merge_source_order_and_per_chunk_timeout(tmp_path, monkeypatch,
             active += 1; peak = max(peak, active); calls.append((para, timeout))
         time.sleep((9 - int(para)) * 0.01)
         items = [{"para": "¶" + para, "claim": para + suffix} for suffix in ("a", "b")]
+        items[1]["kind"] = "completeness"
+        assert '"kind": "completeness"' in text
         open(cmd[cmd.index("-o") + 1], "w").write(json.dumps({"claims": items}))
         with lock: active -= 1
         return 0
@@ -203,6 +205,7 @@ def test_extract_merge_source_order_and_per_chunk_timeout(tmp_path, monkeypatch,
     fc.cmd_extract([str(run), "--timeout", "42"])
     items = json.loads((run / "extract/sol.json").read_text())
     assert [c["claim"] for c in items] == [str(i) + s for i in range(1, 9) for s in ("a", "b")]
+    assert [c.get("kind") for c in items] == [None, "completeness"] * 8
     assert len(calls) == 8 and all(t == 42 for _, t in calls)
     assert 1 < peak <= 6
     assert "extract: 16 claims from sol (gpt-6.2-sol)" in capsys.readouterr().out

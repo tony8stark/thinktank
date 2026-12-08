@@ -1,11 +1,11 @@
 {
-  "_doc": "Head registry. channel: codex | agy | opencode | openrouter | agent. effort '-' = none. web: the head can search and fetch pages (factcheck needs it). Override or add heads in ~/.config/thinktank/heads.json (same shape; a null entry removes a head).",
+  "_doc": "Head registry. channel: codex | agy | opencode | openrouter | local | command | agent. effort '-' = none. web: the head can search and fetch pages (factcheck needs it). fallback: 1 to 3 distinct other head names, tried in order after quota or missing-model failures, not for agent or command heads. Override or add heads in ~/.config/thinktank/heads.json (same shape; a null entry removes a head).",
   "heads": {
     "sol":          {"channel": "codex", "model": "gpt-6.2-sol", "effort": "low", "family": "openai", "web": true},
     "luna":         {"channel": "codex", "model": "gpt-6-luna", "effort": "medium", "family": "openai", "web": true},
     "astra":        {"channel": "codex", "model": "gpt-6.2-astra", "effort": "low", "family": "openai", "web": true},
-    "gemini":       {"channel": "agy", "model": "gemini-4-neon-high", "effort": "-", "family": "google", "web": true},
-    "gemini-hydrogen": {"channel": "agy", "model": "gemini-4-hydrogen-high", "effort": "-", "family": "google", "web": true},
+    "gemini":       {"channel": "agy", "model": "gemini-4-neon-high", "effort": "-", "family": "google", "web": true, "fallback": ["gemini-hydrogen", "gemini-flash"]},
+    "gemini-hydrogen": {"channel": "agy", "model": "gemini-4-hydrogen-high", "effort": "-", "family": "google", "web": true, "fallback": ["gemini-flash"]},
     "gemini-flash": {"channel": "agy", "model": "gemini-3.8-flash-high", "effort": "-", "family": "google", "web": true},
     "opus":         {"channel": "agent", "model": "opus", "effort": "low", "family": "anthropic", "web": true},
     "sonnet":       {"channel": "agent", "model": "sonnet", "effort": "low", "family": "anthropic", "web": true},

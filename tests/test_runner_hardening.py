@@ -77,6 +77,7 @@ def test_retry_and_different_brief(tmp_path, env):
 def agy_env(tmp_path, env, diagnostic=''):
     (tmp_path / '.gemini/config/projects').mkdir(parents=True)
     body = '''if [ "$1" = models ]; then echo gemini-4-neon-high; exit; fi
+if [ "$1" = --help ]; then echo "legacy agy"; exit; fi
 python3 - "$@" <<'INNER'
 import json,os,sys
 print(json.dumps({'response': 'auto-denied ' + os.getcwd() + ' ' + ' '.join(sys.argv[1:])}))
@@ -116,7 +117,9 @@ def test_argv_size(tmp_path, env, head, channel):
     env['PATH'] = clean_path(tmp_path, fake_bin(tmp_path, 'codex', 'while [ $# -gt 0 ]; do [ "$1" = -o ] && echo ok > "$2"; shift; done'), env['PATH'])
     assert run(tmp_path, env, head + ':1,sol:1', 'x' * 100001).returncode == 1
     assert meta(tmp_path, 'sol')['status'] == 'ok' 
-    assert 'brief too large for argv: 100001 bytes' in (tmp_path / f'run/log/{head}-1.log').read_text()
+    message = 'brief too large for argv: 100001 bytes'
+    if channel == 'agy': message += ' (this agy has no --input-format: update agy)'
+    assert (tmp_path / f'run/log/{head}-1.log').read_text() == message + '\n'
 
 
 def test_agy_project_helper(tmp_path, env):
@@ -428,3 +431,345 @@ def test_codex_head_runs_without_the_users_notify_hook(tmp_path, env):
     assert p.returncode == 0, p.stdout + p.stderr
     argv = log.read_text().splitlines()
     assert argv[0] == 'exec' and any(a == '-c' and b == 'notify=[]' for a, b in zip(argv, argv[1:]))
+
+
+STREAM_AGY = r'''
+import json, os, re, sys, time
+from pathlib import Path
+
+a = sys.argv[1:]
+models = ('gemini-4-neon-high', 'gemini-4-hydrogen-high', 'gemini-3.8-flash-high')
+if a == ['models']:
+    print(os.getenv('CATALOGUE', '\n'.join(models)), flush=True)
+    if os.getenv('CATALOGUE_HANG'):
+        time.sleep(10)
+    sys.exit(int(os.getenv('CATALOGUE_EXIT', '0')))
+if a == ['--help']:
+    print('--input-format', file=sys.stderr)
+    sys.exit()
+assert a[:2] == ['--project', 'thinktank']
+assert a[2:] == ['--model', a[3], '--input-format', 'stream-json',
+                  '--output-format', 'stream-json', '--print-timeout', a[-2], '-p=']
+with open('calls', 'a') as f:
+    print(a[3], file=f)
+lines = [json.loads(line) for line in sys.stdin]
+recovered = []
+for i, event in enumerate(lines, 1):
+    assert event['event'] == 'user' and event['message']['role'] == 'user'
+    s = event['message']['content']
+    if len(lines) > 1:
+        header, s = s.split('\n\n', 1)
+        assert header.startswith(f'[Part {i} of {len(lines)} of one document. ')
+        if i < len(lines):
+            assert header.endswith('More parts follow. Do not answer yet: reply with the single word OK.]')
+        else:
+            assert header.endswith('This is the last part. Now answer the document as a whole.]')
+    assert len(s.encode('utf-8')) <= 150000
+    recovered.append(s)
+Path('received').write_bytes(''.join(recovered).encode('utf-8'))
+def event(name, **data):
+    print(json.dumps(dict(event=name, **data)), flush=True)
+event('init', private='private init quota')
+event('step_update', step_update={'text_delta': 'private delta quota'})
+mode = os.getenv('MODE', '')
+if mode.startswith('step-'):
+    step_type = 'agent_response' if mode == 'step-response' else 'tool_call'
+    text = 'no output produced' if mode == 'step-empty' else 'auto-denied'
+    event('step_update', step_update={'step_type': step_type, 'text_delta': 'private ' + text})
+if mode == 'quota-all' or (mode in ('quota', 'missing-model', 'other') and a[3] == models[0]):
+    error = {'quota': 'Individual quota reached.', 'quota-all': 'Individual quota reached.',
+             'missing-model': 'Invalid model selection', 'other': 'Unexpected disconnect'}[mode]
+    event('result', result={'status':'ERROR', 'response':'', 'error':error, 'usage':{'input_tokens':7}})
+    sys.exit(1)
+if mode == 'stderr':
+    print('auto-denied by project policy', file=sys.stderr)
+for i in range(len(lines) - (mode == 'short')):
+    response = 'auto-denied in the answer' if i == len(lines)-1 else 'OK'
+    if mode == 'ack':
+        response = os.environ['ACK']
+    result = {'status':'SUCCESS', 'response':response, 'usage':{'input_tokens':i+10, 'output_tokens':3, 'thinking_tokens':2}}
+    if mode == 'usage-absent':
+        del result['usage']
+    elif mode == 'usage-null':
+        result['usage'] = None
+    elif mode == 'usage-invalid':
+        result['usage'] = []
+    event('result', result=result)
+    if i == 0 and len(lines) > 1 and mode == 'hang':
+        time.sleep(.5)
+if mode == 'hang':
+    time.sleep(60)
+'''
+
+
+def stream_agy(tmp_path, env):
+    import shlex
+    (tmp_path / '.gemini/config/projects').mkdir(parents=True)
+    env['PATH'] = clean_path(tmp_path, fake_bin(tmp_path, 'agy', 'exec ' + shlex.quote(sys.executable)
+                                              + ' -c ' + shlex.quote(STREAM_AGY) + ' "$@"'))
+    return tmp_path / 'run/tmp/gemini-1'
+
+
+@pytest.mark.parametrize('prompt', ['abc\n' * 45000, 'абв🙂\r\n' * 33333 + 'tail'], ids=['180k', '400k-multibyte'])
+def test_agy_stream_preserves_large_brief(tmp_path, env, prompt):
+    scratch = stream_agy(tmp_path, env)
+    result = run(tmp_path, env, 'gemini', prompt)
+    assert result.returncode == 0, result.stdout + result.stderr
+    expected = prompt.replace('\r\n', '\n').encode()
+    assert (scratch / 'received').read_bytes() == expected
+    data = meta(tmp_path, 'gemini')
+    assert data['prompt_tok'] == 9 + (len(expected) + 149999) // 150000
+    assert data['completion_tok'] == 3 and data['reasoning_tok'] == 2
+    assert (tmp_path / 'run/out/gemini-1.md').read_text() == 'auto-denied in the answer\n'
+    log = (tmp_path / 'run/log/gemini-1.log').read_text()
+    assert 'private init' not in log and 'private delta' not in log and 'auto-denied in the answer' not in log
+
+
+@pytest.mark.parametrize('mode', ['short', 'stderr', 'hang'])
+def test_agy_stream_result_handling(tmp_path, env, mode):
+    stream_agy(tmp_path, env)
+    env.update(MODE=mode, THINKTANK_AGY_GRACE='0.2')
+    result = run(tmp_path, env, 'gemini', 'x' * 180000, ['--timeout', '4'])
+    want = 0 if mode == 'hang' else 1
+    assert result.returncode == want, result.stdout + result.stderr
+    log = (tmp_path / 'run/log/gemini-1.log').read_text()
+    if mode == 'hang':
+        assert 'stopped after 0.2s' in log
+    elif mode == 'stderr':
+        assert 'auto-denied by project policy' in log
+    assert (tmp_path / 'run/out/gemini-1.md').exists() == (want == 0)
+
+
+@pytest.mark.parametrize('mode,count,want,reason', [('quota', 2, 0, 'quota'), ('other', 1, 1, None),
+    ('quota-all', 3, 1, 'quota'), ('missing-model', 2, 0, 'missing_model')])
+def test_runner_fallback(tmp_path, env, mode, count, want, reason):
+    scratch = stream_agy(tmp_path, env)
+    env['MODE'] = mode
+    result = run(tmp_path, env, 'gemini')
+    assert result.returncode == want, result.stdout + result.stderr
+    calls = (scratch / 'calls').read_text().splitlines()
+    assert len(calls) == count
+    data = meta(tmp_path, 'gemini')
+    assert data['model'] == calls[-1] and data['channel'] == 'agy'
+    attempt = tmp_path / 'run/log/gemini-1.attempt1.log'
+    if count == 1:
+        assert 'requested_head' not in data and not attempt.exists()
+    else:
+        name = 'gemini-hydrogen' if count == 2 else 'gemini-flash'
+        assert data['requested_head'] == 'gemini' and data['requested_model'] == calls[0]
+        assert data['fallback_reason'] == reason and data['attempts'] == count
+        assert ('Individual quota reached.' if reason == 'quota' else 'Invalid model selection') in attempt.read_text()
+        if want == 0:
+            assert data['answered_by'] == name
+            assert f'(fallback: {name}, {reason})' in result.stdout
+        else:
+            logs = tmp_path / 'run/log'
+            assert 'answered_by' not in data
+            assert sorted(p.name for p in logs.glob('gemini-1.attempt*.log')) == [
+                f'gemini-1.attempt{i}.log' for i in range(1, count)]
+            assert 'Individual quota reached.' in (logs / 'gemini-1.log').read_text()
+            assert data['prompt_tok'] == 7
+
+
+@pytest.mark.parametrize('offered,want', [('gemini-3.8-flash-high', 0), ('unrelated', 3)])
+def test_runner_fallback_catalogue(tmp_path, env, offered, want):
+    scratch = stream_agy(tmp_path, env)
+    env['CATALOGUE'] = offered
+    result = run(tmp_path, env, 'gemini')
+    assert result.returncode == want, result.stdout + result.stderr
+    if want == 3:
+        assert not (tmp_path / 'run').exists()
+        assert all(v in result.stderr for v in ('gemini', 'gemini-4-neon-high', 'gemini-4-hydrogen-high', 'gemini-3.8-flash-high', offered))
+    else:
+        assert sum(line.startswith('NOTE:') for line in result.stderr.splitlines()) == 1
+        assert (scratch / 'calls').read_text().splitlines() == [offered]
+        data = meta(tmp_path, 'gemini')
+        assert data['fallback_reason'] == 'missing_model' and data['attempts'] == 3
+
+
+@pytest.mark.parametrize('channel,value', [('agy', ['bad']), ('agy', ['sol', 'sol']),
+    ('agy', ['a', 'b', 'c', 'd']), ('agy', 'sol'), ('agy', []), ('agy', ['INVALID']), ('agy', [123]),
+    ('agent', ['sol']), ('command', ['sol'])])
+def test_invalid_fallback_registry(tmp_path, env, channel, value):
+    (tmp_path / 'heads.json').write_text(json.dumps({'heads': {
+        'bad': {'channel': channel, 'model': 'm', 'fallback': value, **({'command': [sys.executable]} if channel == 'command' else {})}}}))
+    p = cli(env, 'model', 'bad')
+    assert p.returncode == 2 and 'fallback' in p.stderr
+
+
+def test_fallback_registry_round_trip(tmp_path, env):
+    m = load(env)
+    defaults = m.registry()
+    assert defaults['gemini']['fallback'] == ['gemini-hydrogen', 'gemini-flash']
+    for h in defaults.values():
+        assert all(defaults[t]['channel'] == h['channel'] for t in h.get('fallback', []))
+    assert cli(env, 'set', 'gemini', '{"fallback": ["gemini-flash"]}').returncode == 0
+    assert m.registry()['gemini']['fallback'] == ['gemini-flash']
+    registry = tmp_path / 'heads.json'
+    data = json.loads(registry.read_text())
+    data['heads']['cmd'] = dict(channel='command', model='m', command=[sys.executable])
+    registry.write_text(json.dumps(data))
+    p = cli(env, 'set', 'gemini', '{"fallback": ["unknown", "opus", "cmd"]}')
+    assert p.returncode == 0
+    assert p.stderr.splitlines() == [
+        f"warning: fallback '{name}' of 'gemini' is not a usable head and will be skipped"
+        for name in ('unknown', 'opus', 'cmd')]
+    assert m.registry()['gemini']['fallback'] == ['unknown', 'opus', 'cmd']
+    assert cli(env, 'fallback', 'gemini').stdout.splitlines() == ['gemini agy gemini-4-neon-high -']
+    p = cli(env, 'set', 'gemini', '{"fallback": ["gemini-hydrogen"]}')
+    assert p.returncode == 0 and p.stderr == ''
+    assert cli(env, 'fallback', 'gemini').stdout.splitlines() == [
+        'gemini agy gemini-4-neon-high -', 'gemini-hydrogen agy gemini-4-hydrogen-high -']
+    assert cli(env, 'fallback', 'unknown').returncode == 1
+
+
+@pytest.mark.parametrize('tail,want', [(s, 'quota') for s in ('QUOTA', 'rate limit', 'rate_limit',
+    'rate-limit', 'resource_exhausted', 'usage limit', 'too many requests', 'HTTP 429', 'status: 429',
+    'Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 2h18m39s.')]
+    + [(s, 'missing_model') for s in ('invalid model selection', 'not a valid model id', 'model is not supported',
+        'model not found', 'MODEL_NOT_FOUND', 'unknown model', 'model "vendor/model:v1" does not exist',
+        "model 'vendor/model' not found", 'agy model not found in the live catalogue')]
+    + [(s, 'other') for s in ('file does not exist', 'input_tokens: 429', '1429', 'TIMEOUT', None)])
+def test_fallback_failure_class(tmp_path, env, tail, want):
+    log = tmp_path / 'log'
+    if tail is not None:
+        log.write_text('brief says quota\n' + 'я' * 3000 + '\n' + tail)
+    assert cli(env, 'failure-class', str(log)).stdout.strip() == want
+
+
+@pytest.mark.parametrize('prompt,limit', [('hi', 150000), ('', 7), ('x' * 500000, 150000),
+    ('Привіт\nаб🙂\nвгд\n' * 47, 17), ('short\nnext line', 10)],
+    ids=['short', 'empty', '500k-single-line', 'mixed-utf8', 'line-boundary'])
+def test_agy_parts_exact_utf8(tmp_path, env, prompt, limit):
+    parts = load(env).agy_parts(prompt, limit)
+    assert ''.join(parts) == prompt and all(len(p.encode()) <= limit for p in parts)
+    if len(prompt.encode()) <= limit:
+        assert parts == [prompt]
+    if prompt.startswith('short'):
+        assert parts == ['short\n', 'next line']
+
+
+def test_call_agy_project_required(tmp_path, env):
+    p = cli(env, 'call', 'gemini', 'brief', 'out', 'log')
+    assert p.returncode == 2 and len(p.stderr.splitlines()) == 1 and '--agy-project' in p.stderr
+
+
+@pytest.mark.parametrize('mode,want', [('usage-absent', 0), ('usage-null', 0), ('usage-invalid', 1)])
+def test_agy_stream_usage_shape(tmp_path, env, mode, want):
+    stream_agy(tmp_path, env)
+    env['MODE'] = mode
+    result = run(tmp_path, env, 'gemini')
+    assert result.returncode == want, result.stdout + result.stderr
+    data = meta(tmp_path, 'gemini')
+    assert all(data[k] is None for k in ('prompt_tok', 'completion_tok', 'reasoning_tok'))
+    if want:
+        assert 'invalid agy usage' in (tmp_path / 'run/log/gemini-1.log').read_text()
+
+
+@pytest.mark.parametrize('size,want', [(1, 0), (180000, 1)])
+@pytest.mark.parametrize('ack', [' OK ', '  oK.  '])
+def test_agy_rejects_last_part_acknowledgment_only_for_multipart(tmp_path, env, size, want, ack):
+    stream_agy(tmp_path, env)
+    env.update(MODE='ack', ACK=ack)
+    result = run(tmp_path, env, 'gemini', 'x' * size)
+    assert result.returncode == want, result.stdout + result.stderr
+    if want:
+        log = (tmp_path / 'run/log/gemini-1.log').read_text()
+        assert 'agy stream failed: the model acknowledged the last part instead of answering' in log
+    else:
+        assert (tmp_path / 'run/out/gemini-1.md').read_text() == ack.strip() + '\n'
+
+
+@pytest.mark.parametrize('mode,diagnostic', [('step-denied', 'auto-denied'), ('step-empty', 'no output produced'),
+                                           ('step-response', None)])
+def test_agy_stream_step_diagnostics(tmp_path, env, mode, diagnostic):
+    stream_agy(tmp_path, env)
+    env['MODE'] = mode
+    result = run(tmp_path, env, 'gemini')
+    assert result.returncode == int(diagnostic is not None), result.stdout + result.stderr
+    log = (tmp_path / 'run/log/gemini-1.log').read_text()
+    assert 'private ' not in log
+    assert [line for line in log.splitlines() if line.startswith('agy step diagnostic:')] == (
+        [f'agy step diagnostic: {diagnostic}'] if diagnostic else [])
+
+
+@pytest.mark.parametrize('failure', ['nonzero', 'timeout'])
+def test_runner_ignores_failed_catalogue_output(tmp_path, env, failure):
+    import shlex, shutil
+    scratch = stream_agy(tmp_path, env)
+    env.update(CATALOGUE='unrelated', CATALOGUE_EXIT='1')
+    if failure == 'timeout':
+        env['CATALOGUE_HANG'] = '1'
+        real_perl = shlex.quote(shutil.which('perl', path=env['PATH']))
+        fake_bin(tmp_path, 'perl', f'''if [ "$3" = agy ] && [ "$4" = models ]; then
+  exec {real_perl} -e 'alarm 1; exec @ARGV' "$3" "$4"
+fi
+exec {real_perl} "$@"''')
+    result = run(tmp_path, env, 'gemini')
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "WARN: 'agy models' returned nothing, cannot pre-check agy models" in result.stderr
+    assert (scratch / 'calls').read_text().splitlines() == ['gemini-4-neon-high']
+
+
+@pytest.mark.parametrize('with_fallback', [False, True])
+def test_runner_classifies_only_failures_with_a_next_candidate(tmp_path, env, with_fallback):
+    import shlex
+    stream_agy(tmp_path, env)
+    if not with_fallback:
+        assert cli(env, 'set', 'gemini', '{"fallback": null}').returncode == 0
+    records = tmp_path / 'classified'
+    env.update(MODE='quota-all', CLASSIFIED=str(records))
+    wrapper = fake_bin(tmp_path, 'python3', '''
+if [ "$2" = failure-class ]; then
+  echo "$3" >> "$CLASSIFIED"
+fi
+exec ''' + shlex.quote(sys.executable) + ' "$@"')
+    env['PATH'] = wrapper + os.pathsep + env['PATH']
+    result = run(tmp_path, env, 'gemini')
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert (len(records.read_text().splitlines()) if records.exists() else 0) == (2 if with_fallback else 0)
+    if not with_fallback:
+        logs = tmp_path / 'run/log'
+        assert not list(logs.glob('gemini-1.attempt*.log'))
+        assert 'Individual quota reached.' in (logs / 'gemini-1.log').read_text()
+
+
+@pytest.mark.parametrize('head', ['sol', 'gemini'])
+def test_runner_closes_chain_fd_for_head_launches(tmp_path, env, head):
+    import shlex
+    fd_check = 'if ( : <&3 ) 2>/dev/null; then echo "inherited fd 3" >&2; exit 8; fi'
+    if head == 'sol':
+        fake = fake_bin(tmp_path, 'codex', fd_check + '''
+while [ $# -gt 0 ]; do [ "$1" = -o ] && OUT="$2"; shift; done
+echo answer > "$OUT"
+''')
+    else:
+        stream_agy(tmp_path, env)
+        fake = fake_bin(tmp_path, 'python3', 'if [ "$2" = call ]; then\n' + fd_check + '\nfi\nexec '
+                        + shlex.quote(sys.executable) + ' "$@"')
+    env['PATH'] = fake + os.pathsep + env['PATH']
+    result = run(tmp_path, env, head)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_call_non_agy_brief_normalizes_newlines(tmp_path, env):
+    path = command_script(tmp_path, '''
+import sys
+from pathlib import Path
+Path(sys.argv[sys.argv.index('--out') + 1]).write_bytes(sys.stdin.buffer.read())
+''')
+    (tmp_path / 'heads.json').write_text(json.dumps({'heads': {'cmd': dict(channel='command', model='m', command=[path])}}))
+    brief, out, log = (tmp_path / name for name in ('brief', 'out', 'log'))
+    brief.write_bytes(b'a\r\nb\rc')
+    p = cli(env, 'call', 'cmd', str(brief), str(out), str(log))
+    assert p.returncode == 0, p.stderr
+    assert out.read_bytes() == b'a\nb\nc'
+
+
+def test_agy_stream_limits_decoded_message_bytes_including_headers(tmp_path, env):
+    prompt = 'print("sample")\n' * 25000
+    assert len(prompt.encode('utf-8')) == 400000
+    lines = load(env).agy_stream_lines(prompt)
+    contents = [json.loads(line)['message']['content'] for line in lines]
+    assert len(contents) > 1 and all(len(content.encode('utf-8')) < 151000 for content in contents)
+    assert max(len(line.encode('utf-8')) for line in lines) > 151000

@@ -23,7 +23,7 @@ def fake_bin(tmp_path, name, body):
 def clean_path(tmp_path, *extra):
     """PATH with only the fakes plus the basics, so a real codex/agy/opencode on this machine never leaks in."""
     d = tmp_path / "sys"; d.mkdir(exist_ok=True)
-    for b in ("python3", "bash", "perl", "env", "cat", "cut", "tr", "grep", "seq", "date", "mkdir", "cp", "rm",
+    for b in ("python3", "bash", "perl", "env", "cat", "cut", "tr", "grep", "seq", "date", "mkdir", "cp", "mv", "rm",
               "dirname", "basename", "sed", "head", "find", "sleep"):
         src = subprocess.run(["/bin/bash", "-c", f"command -v {b}"], capture_output=True, text=True).stdout.strip()
         if src and not (d / b).exists(): os.symlink(src, d / b)

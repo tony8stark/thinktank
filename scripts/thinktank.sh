@@ -22,7 +22,7 @@ model_of(){ python3 "$HEADS_PY" model "$1"; }
 [[ "$TIMEOUT" =~ ^[1-9][0-9]*$ ]] || usage
 [[ "$HEADS" != *$'\n'* ]] || usage
 [ -n "$HEADS" ] && [[ "$HEADS" != ,* && "$HEADS" != *, && "$HEADS" != *,,* ]] || usage
-JOBS=(); SEEN=","
+JOBS=(); NAMES=(); SEEN=","
 IFS=, read -ra PARTS <<< "$HEADS"
 [ ${#PARTS[@]} -gt 0 ] || usage
 for p in "${PARTS[@]}"; do
@@ -33,21 +33,39 @@ for p in "${PARTS[@]}"; do
   model_of "$name" >/dev/null || { echo "FATAL: unknown head '$name' (known: $(python3 "$HEADS_PY" list | cut -f1 | tr '\n' ' '))" >&2; exit 2; }
   read -r ch _ <<< "$(model_of "$name")"
   case "$ch" in codex|agy|opencode|openrouter|local|command|agent) ;; *) echo "unknown channel '$ch'" >&2; exit 2;; esac
+  NAMES+=("$name")
   for ((i=1; i<=n; i++)); do JOBS+=("$name-$i"); done
 done
 [ ${#JOBS[@]} -gt 0 ] || usage
-# gemini = Gemini 4 Neon high; gemini-hydrogen = Gemini 4 Hydrogen high (faster; for agy accounts without Neon); gemini-flash = Gemini 3.8 Flash high, for accounts with neither.
-# agy model ids can leave the catalogue without notice. Check the live catalogue before launching anything and
-# never fall back to another model: an answer filed under the wrong model is worse than a missing head. Exit 3 = a requested agy model is not offered right now.
-AGY_MODELS=""
-for j in "${JOBS[@]}"; do
-  read -r ch model _ <<< "$(model_of "${j%-*}")"; [ "$ch" = "agy" ] || continue
-  [ -n "$AGY_MODELS" ] || AGY_MODELS="$(perl -e 'alarm 60; exec @ARGV' agy models 2>/dev/null | cut -f1)"
-  [ -n "$AGY_MODELS" ] || { echo "WARN: 'agy models' returned nothing, cannot pre-check $model" >&2; break; }
-  echo "$AGY_MODELS" | grep -qx -- "$model" || {
-    echo "FATAL: head '${j%-*}' needs agy model '$model', which agy does not offer now. Offered: $(echo "$AGY_MODELS" | grep -v ' ' | tr '\n' ' ')" >&2
-    echo "Nothing was launched. Do not swap in another model silently: re-run without this head and report it as missing." >&2
-    exit 3; }
+# Check each chain before launching anything. Exit 3 only when the catalogue rules out every candidate.
+AGY_MODELS=""; NEEDS_AGY=0
+candidate_offered(){
+  [ "$1" != agy ] || [ -z "$AGY_MODELS" ] || grep -Fqx -- "$2" <<< "$AGY_MODELS"
+}
+for name in "${NAMES[@]}"; do
+  chain=$(python3 "$HEADS_PY" fallback "$name") || exit 2
+  first_model=""; offered_name=""; tried=""
+  while read -r candidate ch model _; do
+    [ -z "$first_model" ] && first_model="$model"
+    tried="${tried:+$tried, }$model"
+    if [ "$ch" = agy ] && [ "$NEEDS_AGY" -eq 0 ]; then
+      NEEDS_AGY=1
+      if AGY_MODELS="$(perl -e 'alarm 60; exec @ARGV' agy models 2>/dev/null)"; then
+        AGY_MODELS="$(cut -f1 <<< "$AGY_MODELS")"
+      else
+        AGY_MODELS=""
+      fi
+      [ -n "$AGY_MODELS" ] || echo "WARN: 'agy models' returned nothing, cannot pre-check agy models" >&2
+    fi
+    if [ -z "$offered_name" ] && candidate_offered "$ch" "$model"; then offered_name="$candidate"; fi
+  done <<< "$chain"
+  if [ -z "$offered_name" ]; then
+    echo "FATAL: head '$name' has no offered model. Tried: $tried. Offered: $(echo "$AGY_MODELS" | grep -v ' ' | tr '\n' ' ')" >&2
+    echo "Nothing was launched." >&2
+    exit 3
+  elif [ "$offered_name" != "$name" ]; then
+    echo "NOTE: head '$name' model '$first_model' is not offered; trying fallback '$offered_name'." >&2
+  fi
 done
 [ -s "$BRIEF" ] || { echo "FATAL: brief $BRIEF missing or empty" >&2; exit 2; }
 if [ -e "$RUN/brief.md" ]; then
@@ -63,13 +81,10 @@ BRIEF="$(cd "$(dirname "$BRIEF")" && pwd)/$(basename "$BRIEF")"
 
 BRIEF_BYTES=$(python3 -c 'import os,sys; print(os.path.getsize(sys.argv[1]))' "$RUN/brief.md")
 AGY_READY=0; AGY_MESSAGE=""
-for j in "${JOBS[@]}"; do
-  read -r ch _ <<< "$(model_of "${j%-*}")"
-  [ "$ch" = "agy" ] || continue
+if [ "$NEEDS_AGY" -eq 1 ]; then
   AGY_MESSAGE=$(python3 "$HEADS_PY" agy-project thinktank "$HOME/.local/share/thinktank/agy-thinktank" 2>&1)
   [ $? -ne 0 ] || AGY_READY=1
-  break
-done
+fi
 
 cleanup(){
   trap '' INT TERM
@@ -105,7 +120,7 @@ with_timeout(){ # <sec> cmd...: record the group before allowing the child to la
     alarm $t; waitpid $pid, 0; my $rc = $?; unlink $ENV{THINKTANK_PGID};
     exit($rc & 127 ? 128 + ($rc & 127) : $rc >> 8)' "$@"; }
 
-write_meta(){ # head channel model status latency ptok ctok rtok cost [resolved-model]
+write_meta(){ # head channel model status latency ptok ctok rtok cost resolved-model [requested-head requested-model answered-by fallback-reason attempts]
   python3 - "$RUN/out/$1.meta.json" "$@" <<'PY'
 import sys, json, os
 m, head, ch, model, status, lat, p, c, r, cost = sys.argv[1:11]
@@ -117,6 +132,11 @@ data = {"head": head, "channel": ch, "model": model, "status": status, "latency_
   "prompt_tok": num(p), "completion_tok": num(c), "reasoning_tok": num(r), "cost_usd": num(cost, float),
   "chars": os.path.getsize(out) if os.path.exists(out) else 0}
 if ch == "openrouter": data["resolved_model"] = sys.argv[11] if len(sys.argv) > 11 and sys.argv[11] else None
+if len(sys.argv) > 12:
+    requested_head, requested_model, answered_by, reason, attempts = sys.argv[12:17]
+    data.update(requested_head=requested_head, requested_model=requested_model,
+                fallback_reason=reason, attempts=int(attempts))
+    if status == "ok": data["answered_by"] = answered_by
 json.dump(data, open(m, "w"), indent=1)
 PY
 }
@@ -137,9 +157,11 @@ PY
 }
 
 run_head(){
-  local head="$1"; local name="${head%-*}"
-  local ch model eff; read -r ch model eff <<< "$(model_of "$name")"
+  local head="$1" name="${1%-*}"
+  local candidate ch model eff chain requested_model first_reason="" attempts=0
   local OUT="$RUN/out/$head.md" LOG="$RUN/log/$head.log" SCR="$RUN/tmp/$head"
+  chain=$(python3 "$HEADS_PY" fallback "$name") || return 1
+  read -r candidate ch requested_model eff <<< "$chain"
   [ "$ch" = "agent" ] && return 0                      # Claude heads are the Agent tool's job
   if [ -s "$OUT" ] && python3 - "$RUN/out/$head.meta.json" <<'PYDONE'
 import json, sys
@@ -149,69 +171,69 @@ except (OSError, ValueError, AttributeError): done = False
 sys.exit(0 if done else 1)
 PYDONE
   then echo "skip $head"; return 0; fi
-  rm -f "$OUT"; mkdir -p "$SCR"; local start; start=$(date +%s); local status=ok p="" c="" r="" cost="" rc
-  rm -f "$SCR"/pgid*
+  rm -f "$OUT" "$LOG" "$RUN/log/$head".attempt*.log
+  mkdir -p "$SCR"
+  local start status p c r cost rc reason tokens budget line remaining="$chain"
+  local args
+  start=$(date +%s)
   export THINKTANK_PGID="$SCR/pgid"
-  if { [ "$ch" = "agy" ] || [ "$ch" = "opencode" ]; } && [ "$BRIEF_BYTES" -gt 100000 ]; then
-    echo "brief too large for argv: $BRIEF_BYTES bytes" > "$LOG"; status=error
-  else
-  case "$ch" in
-    codex)
-      rm -f "$SCR/answer.md"
-      # notify=[]: skip the user's codex notify hook. The Codex desktop app points it at its Computer Use helper,
-      # which sends Apple Events, and macOS then asks to let "claude" control "Codex Computer Use".
-      ( cd "$SCR" && with_timeout "$TIMEOUT" codex exec --skip-git-repo-check -s read-only \
-          -m "$model" -c model_reasoning_effort="\"$eff\"" -c 'notify=[]' -o "$SCR/answer.md" - < "$RUN/brief.md" > "$LOG" 2>&1 )
-      rc=$?
-      if [ $rc -eq 0 ] && [ -s "$SCR/answer.md" ]; then cp "$SCR/answer.md" "$OUT"; else status=error; fi
-      read -r p c r <<< "$(codex_tokens "$LOG")" ;;
-    openrouter|opencode|local|command)
-      local tokens QUEUE
-      if [ "$ch" = local ]; then
-        QUEUE=$((TIMEOUT * 3))
-        tokens=$(with_timeout "$((TIMEOUT + QUEUE + 60))" python3 "$HEADS_PY" call "$name" "$RUN/brief.md" "$OUT" "$LOG" --timeout "$TIMEOUT" --cwd "$SCR" --queue-timeout "$QUEUE")
-      else
-        tokens=$(with_timeout "$TIMEOUT" python3 "$HEADS_PY" call "$name" "$RUN/brief.md" "$OUT" "$LOG" --timeout "$TIMEOUT" --cwd "$SCR")
-      fi
-      rc=$?
-      read -r p c r cost <<< "$tokens"
-      if [ "$rc" -ne 0 ] || [ ! -s "$OUT" ]; then status=error; rm -f "$OUT"; fi ;;
-    agy)
-      if [ "$AGY_READY" -ne 1 ]; then
-        echo "cannot ensure agy project thinktank: $AGY_MESSAGE" > "$LOG"; status=error
-      else
-      with_timeout "$((TIMEOUT + 60))" python3 "$HEADS_PY" agy-run --timeout "$TIMEOUT" --log "$LOG" --cwd "$SCR" -- \
-          agy --project thinktank -p "$(cat "$RUN/brief.md")" --model "$model" --output-format json --print-timeout "${TIMEOUT}s"
-      rc=$?
-      read -r p c r <<< "$(python3 - "$LOG" "$OUT" <<'PY'
-import sys, json
-raw = open(sys.argv[1]).read(); ans = None; u = {}; diagnostics = []
-for line in raw.splitlines():
-    try: d = json.loads(line)
-    except ValueError:
-        diagnostics.append(line); continue
-    if isinstance(d, dict):
-        response = d.get("response") or d.get("result")
-        if isinstance(response, str): ans = response; u = d.get("usage") or {}
-        diagnostics.append(json.dumps({k: v for k, v in d.items() if k not in ("response", "result")}))
-    else: diagnostics.append(line)
-failed = any(s in "\n".join(diagnostics) for s in ("auto-denied", "no output produced"))
-if ans and not failed: open(sys.argv[2], "w").write(ans.strip() + "\n")
-if not isinstance(u, dict): u = {}
-print(u.get("input_tokens", ""), u.get("output_tokens", ""), u.get("thinking_tokens", ""))
-PY
-)"
-      if [ $rc -ne 0 ] || [ ! -s "$OUT" ]; then status=error; rm -f "$OUT"; fi
-      fi ;;
-    *) echo "unknown channel '$ch'" > "$LOG"; status=error ;;
-  esac
-  fi
+  while read -r line <&3; do   # fd 3: a head that reads stdin must not eat the rest of the chain
+    read -r candidate ch model eff <<< "$line"
+    attempts=$((attempts + 1)); status=ok; p=""; c=""; r=""; cost=""; reason=""
+    rm -f "$SCR"/pgid*
+    : > "$LOG"
+    if ! candidate_offered "$ch" "$model"; then
+      echo "agy model not found in the live catalogue: $model" > "$LOG"; status=error; reason=missing_model
+    elif [ "$ch" = opencode ] && [ "$BRIEF_BYTES" -gt 100000 ]; then
+      echo "brief too large for argv: $BRIEF_BYTES bytes" > "$LOG"; status=error
+    else
+      case "$ch" in
+        codex)
+          rm -f "$SCR/answer.md"
+          # notify=[]: skip the user's codex notify hook. The Codex desktop app points it at its Computer Use helper,
+          # which sends Apple Events, and macOS then asks to let "claude" control "Codex Computer Use".
+          ( cd "$SCR" && with_timeout "$TIMEOUT" codex exec --skip-git-repo-check -s read-only \
+              -m "$model" -c model_reasoning_effort="\"$eff\"" -c 'notify=[]' -o "$SCR/answer.md" - < "$RUN/brief.md" > "$LOG" 2>&1 ) 3<&-
+          rc=$?
+          if [ $rc -eq 0 ] && [ -s "$SCR/answer.md" ]; then cp "$SCR/answer.md" "$OUT"; else status=error; fi
+          read -r p c r <<< "$(codex_tokens "$LOG")" ;;
+        agy|openrouter|opencode|local|command)
+          if [ "$ch" = agy ] && [ "$AGY_READY" -ne 1 ]; then
+            echo "cannot ensure agy project thinktank: $AGY_MESSAGE" > "$LOG"; status=error
+          else
+            budget="$TIMEOUT"
+            args=(call "$candidate" "$RUN/brief.md" "$OUT" "$LOG" --timeout "$TIMEOUT" --cwd "$SCR")
+            case "$ch" in
+              agy) budget=$((TIMEOUT + 60)); args+=(--agy-project thinktank) ;;
+              local) budget=$((TIMEOUT * 4 + 60)); args+=(--queue-timeout "$((TIMEOUT * 3))") ;;
+            esac
+            tokens=$(with_timeout "$budget" python3 "$HEADS_PY" "${args[@]}" 3<&-)
+            rc=$?
+            read -r p c r cost <<< "$tokens"
+            if [ "$rc" -ne 0 ] || [ ! -s "$OUT" ]; then status=error; fi
+          fi ;;
+        *) echo "unknown channel '$ch'" > "$LOG"; status=error ;;
+      esac
+    fi
+    [ "$status" != ok ] || break
+    rm -f "$OUT"
+    [[ "$remaining" == *$'\n'* ]] || break
+    [ -n "$reason" ] || reason=$(python3 "$HEADS_PY" failure-class "$LOG")
+    case "$reason" in quota|missing_model) ;; *) break ;; esac
+    [ -n "$first_reason" ] || first_reason="$reason"
+    mv "$LOG" "$RUN/log/$head.attempt$attempts.log"
+    remaining="${remaining#*$'\n'}"
+  done 3<<< "$chain"
   rm -f "$SCR"/pgid*
-  local lat=$(( $(date +%s) - start ))
-  local resolved=""
+  local lat=$(( $(date +%s) - start )) resolved="" suffix=""
   [ "$ch" != openrouter ] || [ "$status" != ok ] || resolved=$(python3 "$HEADS_PY" resolved-model "$LOG")
-  write_meta "$head" "$ch" "$model" "$status" "$lat" "$p" "$c" "$r" "$cost" "$resolved"
-  echo "$status $head ${lat}s"
+  if [ "$attempts" -gt 1 ]; then
+    write_meta "$head" "$ch" "$model" "$status" "$lat" "$p" "$c" "$r" "$cost" "$resolved" "$name" "$requested_model" "$candidate" "$first_reason" "$attempts"
+    [ "$status" != ok ] || suffix=" (fallback: $candidate, $first_reason)"
+  else
+    write_meta "$head" "$ch" "$model" "$status" "$lat" "$p" "$c" "$r" "$cost" "$resolved"
+  fi
+  echo "$status $head ${lat}s$suffix"
 }
 
 for j in "${JOBS[@]}"; do run_head "$j" & done; wait

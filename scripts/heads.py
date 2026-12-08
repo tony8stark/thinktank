@@ -9,8 +9,10 @@
   panel                             available panel heads, name:copies in registry order
   resolved-model <log>              last resolved model in a log, or nothing; always exits 0
   model <name>                      "channel model effort" for one head (exit 1 if unknown), used by thinktank.sh
-  call <name> <brief> <out> <log> [--timeout S] [--web] [--effort E] [--cwd DIR] [--queue-timeout S]
-                                    run one openrouter, opencode, local or command head; prints "ptok ctok rtok cost"
+  fallback <name>                   print the primary and its fallbacks as "name channel model effort"
+  failure-class <log>               print quota, missing_model or other from the log tail
+  call <name> <brief> <out> <log> [--timeout S] [--web] [--effort E] [--cwd DIR] [--queue-timeout S] [--agy-project NAME]
+                                    run one agy, openrouter, opencode, local or command head; prints "ptok ctok rtok cost"
   substitutes                       available command replacements: replaced name, head name
   agy-run --timeout S --log FILE --cwd DIR -- command...
                                     run agy with a post-answer hang guard
@@ -29,6 +31,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 USER_REGISTRY = os.environ.get("THINKTANK_HEADS") or os.path.expanduser("~/.config/thinktank/heads.json")
 CLI_CHANNELS = ("codex", "agy", "opencode")
 CHANNELS = (*CLI_CHANNELS, "openrouter", "local", "command", "agent")
+HEAD_NAME = re.compile(r"[a-z0-9][a-z0-9_-]*")
+NO_FALLBACK = ("agent", "command")
+# agy 1.5.26 cut decoded message content at exactly 191,579 UTF-8 bytes on 2026-12-08.
+# Both a 207,220-byte text of mostly newline-free words and 229,919 bytes of source code
+# full of quotes and newlines hit that boundary. Size parts by content bytes, not JSON line bytes.
+AGY_PART_BYTES = 150000
 OPENROUTER_URL = os.environ.get("OPENROUTER_URL") or "https://openrouter.ai/api/v1/chat/completions"
 UPDATE_URL = os.environ.get("THINKTANK_UPDATE_URL") or "https://raw.githubusercontent.com/tony8stark/thinktank/main/.claude-plugin/plugin.json"
 UPDATE_EVERY, UPDATE_DEADLINE = 86400, 3
@@ -73,8 +81,15 @@ RESERVED_PARAMS = {"openrouter": {"model", "messages", "stream"},
                    "ollama": {"num_ctx", "num_predict"}}
 
 
-def validate_extra(h, path):
+def validate_extra(h, path, name):
     ch = h["channel"]
+    if "fallback" in h:
+        if ch in NO_FALLBACK: return f"fallback is not allowed on {ch} heads"
+        fb = h["fallback"]
+        if not isinstance(fb, list) or not 1 <= len(fb) <= 3: return "fallback must be a list of 1 to 3 head names"
+        if any(not isinstance(n, str) or not HEAD_NAME.fullmatch(n) for n in fb): return "fallback contains an invalid head name"
+        if name in fb: return "fallback may not include the head itself"
+        if len(set(fb)) != len(fb): return "fallback contains duplicate head names"
     if "panel" in h:
         if type(h["panel"]) is not int or not 1 <= h["panel"] <= 3: return "panel must be an integer 1..3"
         if ch == "agent": return "panel is not for agent heads"
@@ -110,7 +125,7 @@ def validate_extra(h, path):
 
 
 def validate_name(name, path):
-    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", name):
+    if not HEAD_NAME.fullmatch(name):
         raise RegistryError(f"{path}: invalid head {name!r}: invalid name")
 
 
@@ -120,7 +135,7 @@ def validate_head(name, h, path):
         or ("effort" in h and not isinstance(h["effort"], str))
         or ("web" in h and not isinstance(h["web"], bool))):
         raise RegistryError(f"{path}: invalid head {name!r}: invalid channel, model, effort or web")
-    problem = validate_extra(h, path)
+    problem = validate_extra(h, path, name)
     if problem: raise RegistryError(f"{path}: invalid head {name!r}: {problem}")
 
 
@@ -159,6 +174,30 @@ def registry():
         if path == USER_REGISTRY: check_command_file(path, data)
         merge_heads(heads, data, path)
     return heads
+
+
+def fallback_chain(name, heads=None):
+    heads = registry() if heads is None else heads
+    return [name] + [n for n in heads.get(name, {}).get("fallback", ())
+                     if n in heads and heads[n]["channel"] not in NO_FALLBACK]
+
+
+def failure_class(log_path):
+    try:
+        with open(log_path, "rb") as f:
+            size = f.seek(0, os.SEEK_END)
+            f.seek(max(0, size - 4000))
+            tail = f.read(4000).decode("utf-8", errors="replace")
+    except OSError:
+        return "other"
+    if re.search(r"quota|rate[-_ ]?limit|resource_exhausted|usage limit|too many requests|"
+                 r"(?:http|status|code|error)\D{0,20}429\b", tail, re.I):
+        return "quota"
+    if re.search(r"invalid model selection|not a valid model id|model is not supported|model not found|model_not_found|"
+                 r"unknown model|model ['\"\x60]?[\w./:@-]+['\"\x60]? (?:not found|does not exist)|"
+                 r"agy model not found in the live catalogue", tail, re.I):
+        return "missing_model"
+    return "other"
 
 
 def ensure_agy_project(name, grants, folder):
@@ -309,7 +348,8 @@ def write_head(name, patch, path):
         if "channel" in patch and patch["channel"] != base.get("channel"): base = {}  # its fields belong to the old channel
         data["heads"][name] = {k: v for k, v in {**base, **patch}.items() if v is not None}
         validate_head(name, data["heads"][name], USER_REGISTRY)
-    merge_heads(dict(defaults), data, USER_REGISTRY)  # the other entries too: never write a file registry() rejects
+    merged = dict(defaults)
+    merge_heads(merged, data, USER_REGISTRY)  # the other entries too: never write a file registry() rejects
     fd, tmp = tempfile.mkstemp(prefix=".heads-", dir=os.path.dirname(path))
     try:
         with os.fdopen(fd, "w") as f:
@@ -318,6 +358,9 @@ def write_head(name, patch, path):
         os.replace(tmp, path)
     finally:
         if os.path.exists(tmp): os.unlink(tmp)
+    for target in merged.get(name, {}).get("fallback", ()):
+        if target not in merged or merged[target]["channel"] in NO_FALLBACK:
+            print(f"warning: fallback '{target}' of '{name}' is not a usable head and will be skipped", file=sys.stderr)
 
 
 def set_head(name, value):
@@ -424,14 +467,61 @@ def call_opencode(h, prompt, out, logf, timeout, web=False, effort=None, cwd=Non
     return "ok", None, None, None, None
 
 
-def run_agy(cmd, timeout, logf, cwd, grace=None):
+def agy_parts(prompt, limit=AGY_PART_BYTES):
+    """Prefer LF boundaries, otherwise break a long line between UTF-8 characters."""
+    if limit < 1: raise ValueError("agy part limit must be positive")
+    data = prompt.encode("utf-8")
+    if len(data) <= limit: return [prompt]
+    parts = []
+    start = 0
+    while len(data) - start > limit:
+        end = data.rfind(b"\n", start, start + limit) + 1
+        if not end:
+            end = start + limit
+            while end > start and (data[end] & 0xc0) == 0x80:
+                end -= 1
+            if end == start: raise ValueError("agy part limit cannot fit a UTF-8 character")
+        parts.append(data[start:end].decode("utf-8"))
+        start = end
+    parts.append(data[start:].decode("utf-8"))
+    return parts
+
+
+def agy_stream_lines(prompt):
+    parts = agy_parts(prompt)
+    n = len(parts)
+    lines = []
+    for i, text in enumerate(parts, 1):
+        if n > 1:
+            instruction = ("More parts follow. Do not answer yet: reply with the single word OK." if i < n else
+                           "This is the last part. Now answer the document as a whole.")
+            text = f"[Part {i} of {n} of one document. {instruction}]\n\n{text}"
+        lines.append(json.dumps({"event": "user", "message": {"role": "user", "content": text}}, ensure_ascii=False) + "\n")
+    return lines
+
+
+def agy_stream_supported():
+    try:
+        result = subprocess.run(["agy", "--help"], stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
+        return result.returncode == 0 and b"--input-format" in result.stdout + result.stderr
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def agy_object(line):
+    try: d = json.loads(line)
+    except ValueError: return {}
+    return d if isinstance(d, dict) else {}
+
+
+def run_agy(cmd, timeout, logf, cwd, grace=None, *, stdin=None, result_count=None):
     """Stop a CLI that has delivered its JSON answer but keeps its session alive."""
     if grace is None:
         try: grace = float(os.environ.get("THINKTANK_AGY_GRACE", "30"))
         except ValueError: grace = 30
     grace = max(0, grace)
-    p = subprocess.Popen(cmd, start_new_session=True, stdin=subprocess.DEVNULL,
-                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=cwd)
+    p = subprocess.Popen(cmd, start_new_session=True, stdin=subprocess.DEVNULL if stdin is None else stdin,
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace", cwd=cwd)
     pgfile = os.environ.get("THINKTANK_PGID")
     pgfile = pgfile + ".child" if pgfile else None
     events = queue.Queue()
@@ -449,7 +539,7 @@ def run_agy(cmd, timeout, logf, cwd, grace=None):
         try: os.killpg(p.pid, signal.SIGKILL)
         except (ProcessLookupError, PermissionError): pass
         p.wait()
-    raw = []; ended = set(); answer_deadline = None
+    raw = []; ended = set(); answer_deadline = None; results = 0
     deadline = time.monotonic() + timeout
     stopped = None; stopped_at = None
     try:
@@ -476,14 +566,34 @@ def run_agy(cmd, timeout, logf, cwd, grace=None):
             try: kind, line = events.get(timeout=.05)
             except queue.Empty: continue
             if line is None: ended.add(kind); continue
-            logf.write(line); logf.flush()
             if kind == "out":
+                d = agy_object(line)
+                if result_count is not None and d.get("event") == "step_update":
+                    step = d.get("step_update")
+                    step_type = step.get("step_type") if isinstance(step, dict) else None
+                    if step_type not in ("agent_response", "user_input"):
+                        for diagnostic in ("auto-denied", "no output produced"):
+                            if diagnostic in line:
+                                logf.write(f"agy step diagnostic: {diagnostic}\n"); logf.flush()
+                                break
+                    continue
+                if result_count is not None and d.get("event") == "init": continue
                 raw.append(line)
-                try: d = json.loads(line)
-                except ValueError: continue
-                if answer_deadline is None and isinstance(d, dict) and any(
-                        isinstance(d.get(k), str) and d[k].strip() for k in ("response", "result")):
+                if result_count is not None:
+                    result = d.get("result")
+                    ready = False
+                    if d.get("event") == "result":
+                        results += 1
+                        ready = results >= result_count or not isinstance(result, dict) or result.get("status") != "SUCCESS"
+                        if isinstance(result, dict):
+                            line = json.dumps(dict(d, result={k: v for k, v in result.items() if k != "response"})) + "\n"
+                else:
+                    ready = any(isinstance(d.get(k), str) and d[k].strip() for k in ("response", "result"))
+                    if "response" in d or "result" in d:
+                        line = json.dumps({k: v for k, v in d.items() if k not in ("response", "result")}) + "\n"
+                if answer_deadline is None and ready:
                     answer_deadline = time.monotonic() + grace
+            logf.write(line); logf.flush()
         return (stopped if stopped is not None else p.wait()), "".join(raw)
     except BaseException:
         kill_group(); raise
@@ -491,6 +601,84 @@ def run_agy(cmd, timeout, logf, cwd, grace=None):
         if pgfile:
             try: os.unlink(pgfile)
             except FileNotFoundError: pass
+
+
+class AgyLog:
+    """Track guard diagnostics as they are written, after stdout payload redaction."""
+    def __init__(self, logf):
+        self.logf = logf
+        self.blocked = False
+
+    def write(self, line):
+        self.blocked |= "auto-denied" in line or "no output produced" in line
+        return self.logf.write(line)
+
+    def flush(self):
+        self.logf.flush()
+
+
+def call_agy(h, prompt, out, logf, timeout, web=False, effort=None, cwd=None, project=None):
+    """Run agy in the caller's scoped project, using stdin turns when supported."""
+    bad = ("error", None, None, None, None)
+    if not project:
+        logf.write("agy requires a project\n")
+        return bad
+    stream = agy_stream_supported()
+    log = AgyLog(logf)
+    cmd = ["agy", "--project", project]
+    model_args = ["--model", h["model"]]
+    timeout_args = ["--print-timeout", f"{timeout}s"]
+    try:
+        if stream:
+            lines = agy_stream_lines(prompt)
+            cmd += model_args + ["--input-format", "stream-json", "--output-format", "stream-json"] + timeout_args + ["-p="]
+            with tempfile.TemporaryFile(mode="w+", encoding="utf-8", newline="") as stdin:
+                stdin.writelines(lines)
+                stdin.seek(0)
+                rc, raw = run_agy(cmd, timeout, log, cwd, stdin=stdin, result_count=len(lines))
+        else:
+            size = len(prompt.encode("utf-8"))
+            if size > 100000:
+                logf.write(f"brief too large for argv: {size} bytes (this agy has no --input-format: update agy)\n")
+                return bad
+            cmd += ["-p", prompt] + model_args + ["--output-format", "json"] + timeout_args
+            rc, raw = run_agy(cmd, timeout, log, cwd)
+    except OSError as e:
+        logf.write(f"agy launch error: {e.strerror or type(e).__name__}\n")
+        return bad
+    objects = map(agy_object, raw.split("\n"))
+    complete = True
+    if stream:
+        results = [d.get("result") for d in objects if d.get("event") == "result"]
+        for result in results:
+            if isinstance(result, dict) and result.get("status") == "ERROR" and isinstance(result.get("error"), str):
+                logf.write(result["error"] + "\n")
+        if len(results) != len(lines):
+            logf.write(f"agy stream failed: expected {len(lines)} results, received {len(results)}\n")
+            complete = False
+        elif any(not isinstance(d, dict) or d.get("status") != "SUCCESS" for d in results):
+            logf.write("agy stream failed: not all results were successful\n")
+            complete = False
+        result = results[-1] if results and isinstance(results[-1], dict) else {}
+        answer = result.get("response")
+        if complete and len(lines) > 1 and isinstance(answer, str) and re.fullmatch(r"OK\.?", answer.strip(), re.I):
+            logf.write("agy stream failed: the model acknowledged the last part instead of answering\n")
+            complete = False
+    else:
+        result = next((d for d in reversed(list(objects)) if "response" in d or "result" in d), {})
+        answer = result.get("response") or result.get("result")
+    usage = result.get("usage")
+    if usage is None: usage = {}
+    if not isinstance(usage, dict):
+        logf.write("invalid agy usage\n")
+        return bad
+    tokens = (usage.get("input_tokens"), usage.get("output_tokens"), usage.get("thinking_tokens"), None)
+    if not complete: return ("error", *tokens)
+    if rc != 0 or log.blocked or not isinstance(answer, str) or not answer.strip():
+        logf.write(f"agy failed (exit {rc}, diagnostic or empty answer)\n")
+        return ("error", *tokens)
+    with open(out, "w", encoding="utf-8") as f: f.write(answer.strip() + "\n")
+    return ("ok", *tokens)
 
 
 class NoLocalRedirect(urllib.request.HTTPRedirectHandler):
@@ -716,7 +904,7 @@ def update_check():
     return found[0] if found else None
 
 
-CALLS = {"openrouter": call_openrouter, "opencode": call_opencode, "local": call_local, "command": call_command}
+CALLS = {"openrouter": call_openrouter, "opencode": call_opencode, "local": call_local, "command": call_command, "agy": call_agy}
 
 
 def _main(a):
@@ -726,6 +914,9 @@ def _main(a):
         model = resolved_model(a[1]) if len(a) > 1 else None
         if model is not None: print(model)
         return 0
+    if cmd == "failure-class":
+        if len(a) != 2: raise RegistryError("failure-class <log>")
+        print(failure_class(a[1])); return 0
     if cmd == "set":
         if len(a) != 3: raise RegistryError("set <name> <json-object-or-null>")
         set_head(a[1], a[2]); return 0
@@ -786,6 +977,13 @@ def _main(a):
         h = registry().get(a[1]) if len(a) > 1 else None
         if not h: return 1
         print(h["channel"], h["model"], h.get("effort", "-")); return 0
+    if cmd == "fallback":
+        heads = registry()
+        if len(a) != 2 or a[1] not in heads: return 1
+        for name in fallback_chain(a[1], heads):
+            h = heads[name]
+            print(name, h["channel"], h["model"], h.get("effort", "-"))
+        return 0
     if cmd == "agy-project":
         parser = argparse.ArgumentParser(prog="heads.py agy-project")
         parser.add_argument("name"); parser.add_argument("folder")
@@ -800,14 +998,19 @@ def _main(a):
         parser.add_argument("--effort"); parser.add_argument("--web", action="store_true")
         parser.add_argument("--cwd")
         parser.add_argument("--queue-timeout", type=int)
+        parser.add_argument("--agy-project")
         args = parser.parse_args(a[1:])
         if args.timeout <= 0: parser.error("--timeout must be positive")
         if args.queue_timeout is not None and args.queue_timeout <= 0: parser.error("--queue-timeout must be positive")
         h = registry().get(args.name)
-        if not h or h["channel"] not in CALLS: print(f"not a head heads.py runs (openrouter, opencode, local, command): {args.name}", file=sys.stderr); return 2
-        kw = {"cwd": args.cwd} if h["channel"] in ("opencode", "command") else {}
+        if not h or h["channel"] not in CALLS: print(f"not a head heads.py runs (agy, openrouter, opencode, local, command): {args.name}", file=sys.stderr); return 2
+        kw = {"cwd": args.cwd} if h["channel"] in ("agy", "opencode", "command") else {}
+        if h["channel"] == "agy":
+            if not args.agy_project:
+                print("agy heads require --agy-project NAME", file=sys.stderr); return 2
+            kw["project"] = args.agy_project
         if h["channel"] == "local": kw["queue_timeout"] = args.queue_timeout
-        with open(args.log, "w") as lf, open(args.brief) as bf:
+        with open(args.log, "w", encoding="utf-8") as lf, open(args.brief, encoding="utf-8") as bf:
             st, p, c, r, cost = CALLS[h["channel"]](h, bf.read(), args.out, lf, args.timeout, args.web, args.effort, **kw)
         print(*["-" if v is None else v for v in (p, c, r, cost)])
         return 0 if st == "ok" else 1

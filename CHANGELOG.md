@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.0 (2026-12-08)
+
+- Large briefs reach the Gemini head. The runner used to refuse any brief over 100,000 bytes for agy, so on big code reviews the panel lost its Gemini head (three of four Gemini failures in one week of the author's runs). agy heads now read the brief from stdin. agy 1.5.26 cuts a single message at about 191 KB and answers as if nothing happened, so a longer brief goes as several turns of at most 150,000 bytes; a 287 KB brief was read whole in a live check (the answer needed its first and its last line). An agy without `--input-format` keeps the old argument route and its limit. OpenCode heads keep the 100,000-byte limit.
+- Fallback heads. A head can carry `"fallback": ["<head>", ...]` in the registry; when it fails with a quota error or its model is gone, the runner tries the next head for that job. Shipped: `gemini` falls back to `gemini-hydrogen`, then `gemini-flash`. Before this, a missing Neon stopped the whole run (exit 3) and a quota error cost the panel its Gemini head. The meta file names the model that answered (`answered_by`, `requested_model`, `fallback_reason`, `attempts`) and the report must use it. Exit 3 now means that agy offers no model of a head's chain. Timeouts, refusals and empty answers do not trigger a fallback. `heads.py fallback <name>` and `heads.py failure-class <log>` show the chain and the class of a failure.
+- FactCheck: completeness claims. A claim with `"kind": "completeness"` says that a list, count or "only / all" statement in the text is complete. Heads are told to search for the member that is missing, not only to check the listed ones, and `collect` never marks such a claim auto-ok. `prep` prints `COMPLETENESS?` hints for sentences with such words and no completeness claim in their paragraph. This is the kind of miss a final reviewer kept finding in list articles: every listed item was right and one was absent.
+- FactCheck: `factcheck.py misses` summarises `factcheck-misses.jsonl`, the file that collects the final reviewer's findings on claims the stage had passed: rows by kind, by month and by run, with `--list`, `--kind`, `--run` and `--since`.
+- Known and not fixed here: on agy 1.5.26 a Gemini FactCheck head (opt-in) answers `unverifiable` for every claim, because agy's print mode does not give the model its page-reading tool. ThinkTank's Gemini head is not affected.
+
 ## 1.5.7 (2026-11-19)
 
 - The `gemini` head now runs Gemini 4 Neon (high), the larger Gemini 4 model, instead of Gemini 4 Hydrogen. It is slower: on one four-head brainstorm panel Neon answered in 166 s and Hydrogen in 87 s.

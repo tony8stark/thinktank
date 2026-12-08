@@ -86,10 +86,14 @@ def test_codex_stale_answer_and_delegation(fc, tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("diagnostic,expected", [("", "ok"), ("auto-denied", "error")])
-def test_agy_response_is_not_diagnostic(fc, tmp_path, diagnostic, expected):
+@pytest.mark.parametrize("usage", [{}, {"usage": None}])
+def test_agy_response_is_not_diagnostic(fc, tmp_path, diagnostic, expected, usage):
     run, hs = run_dir(tmp_path, fc, "gemini:1")
-    fake(tmp_path, "agy", "import json,os\nprint(json.dumps({'response':'auto-denied in quoted model answer', 'usage':{}}))\nprint(" + repr(diagnostic) + ")")
+    response = json.dumps(dict(response="auto-denied in quoted model answer", **usage))
+    fake(tmp_path, "agy", f"print({response!r})\nprint({diagnostic!r})")
     assert fc.run_head(str(run), dict(hs[0], job="gemini-1"), 2).startswith(expected)
+    data = fc.jload(run / "out/gemini-1.meta.json")
+    assert all(data[k] is None for k in ("prompt_tok", "completion_tok", "reasoning_tok"))
     assert os.path.isdir(fc.AGY_DIR)
 
 
@@ -105,7 +109,7 @@ def test_argv_guard_is_bytes(fc, tmp_path, channel, spec):
 def test_agy_timeout_kills_descendant(fc, tmp_path, monkeypatch):
     run, hs = run_dir(tmp_path, fc, "gemini:1")
     late = tmp_path / "late"
-    fake(tmp_path, "agy", "import subprocess,time\nsubprocess.Popen([" + repr(sys.executable) + ", '-c', "
+    fake(tmp_path, "agy", "import subprocess,sys,time\nif sys.argv[1:] == ['--help']: raise SystemExit(0)\nsubprocess.Popen([" + repr(sys.executable) + ", '-c', "
          + repr("import time;time.sleep(1);open(" + repr(str(late)) + ",'w').write('late')") + "])\ntime.sleep(60)")
     seen = []; original = fc.headreg.run_agy
     def group(cmd, timeout, logf, cwd, **kw): seen.append(timeout); return original(cmd, .2, logf, cwd, **kw)
@@ -585,7 +589,7 @@ def test_full_registry_entry_reaches_channel(fc, tmp_path, monkeypatch):
 
 def test_agy_answer_hang_guard_factcheck(fc, tmp_path, monkeypatch):
     run, hs = run_dir(tmp_path, fc, 'gemini')
-    fake(tmp_path, 'agy', "import json,time\nprint(json.dumps({'response':'answer','usage':{'input_tokens':12}}),flush=True)\ntime.sleep(60)")
+    fake(tmp_path, 'agy', "import json,sys,time\nif sys.argv[1:] == ['--help']: raise SystemExit(0)\nprint(json.dumps({'response':'answer','usage':{'input_tokens':12}}),flush=True)\ntime.sleep(60)")
     monkeypatch.setenv('THINKTANK_AGY_GRACE', '1')
     start = time.monotonic()
     assert fc.run_head(str(run), dict(hs[0], job='gemini-1'), 10).startswith('ok')
@@ -626,3 +630,278 @@ def test_codex_extract_runs_without_the_users_notify_hook(fc, tmp_path):
     fc.cmd_extract([str(run)])
     argv = json.loads(log.read_text())
     assert argv[0] == "exec" and no_notify(argv)
+
+
+def test_agy_quota_then_web_fallback(fc, tmp_path):
+    run, hs = run_dir(tmp_path, fc, 'gemini:1')
+    fc.REGISTRY['gemini-hydrogen'] = dict(fc.REGISTRY['gemini-hydrogen'], web=False)
+    fake(tmp_path, 'agy', """
+import json, sys
+if sys.argv[1:] == ['--help']:
+    print('--input-format')
+    raise SystemExit(0)
+assert sys.argv[1:3] == ['--project', 'factcheck']
+model = sys.argv[sys.argv.index('--model') + 1]
+assert json.loads(sys.stdin.readline())['message']['content'] == 'brief'
+if model == 'gemini-4-neon-high':
+    print(json.dumps({'event':'result','result':{'status':'ERROR','response':'','error':'Individual quota reached.'}}))
+    raise SystemExit(1)
+assert model == 'gemini-3.8-flash-high'
+print(json.dumps({'event':'result','result':{'status':'SUCCESS','response':'answer'}}))
+""")
+    status = fc.run_head(str(run), dict(hs[0], job='gemini-1'), 2)
+    assert status.startswith('ok') and '(fallback: gemini-flash, quota)' in status
+    assert (run / 'out/gemini-1.md').read_text() == 'answer\n'
+    data = fc.jload(run / 'out/gemini-1.meta.json')
+    assert data['attempts'] == 2 and data['answered_by'] == 'gemini-flash'
+    assert data['model'] == 'gemini-3.8-flash-high' and data['requested_model'] == hs[0]['model']
+    assert 'Individual quota reached.' in (run / 'log/gemini-1.attempt1.log').read_text()
+
+
+def test_prep_accepts_legacy_claim_kinds(fc, tmp_path):
+    claims = [dict(id=f"C{i}", span="The fee is seven dollars.", claim=f"claim {i}", kind=kind)
+              for i, kind in enumerate(("number", "rule", None), 1)]
+    run, _ = run_dir(tmp_path, fc, claims=claims)
+    fc.cmd_prep([str(run), "--heads", "sol"])
+    assert all("kind" not in claim for claim in fc.load_claims(run))
+    brief = (run / "briefs/sol-1.md").read_text()
+    assert all(f"claim: claim {i}" in brief for i in range(1, 4))
+    assert "claim: [COMPLETENESS]" not in brief
+
+
+def test_extract_keeps_only_completeness_kind(fc, tmp_path):
+    run, _ = run_dir(tmp_path, fc)
+    claims = [dict(span="text", claim="a claim", kind=kind)
+              for kind in ("completeness", "number", "rule", None, "")]
+    fake(tmp_path, "codex", ARGV_CODEX.format(log=str(tmp_path / "argv"), answer=json.dumps({"claims": claims})))
+    fc.cmd_extract([str(run)])
+    items = fc.jload(run / "extract" / f"{fc.EXTRACT_HEAD}.json")
+    assert [c["kind"] for c in items if "kind" in c] == ["completeness"]
+
+
+def test_load_and_render_completeness_claim(fc, tmp_path):
+    run, _ = run_dir(tmp_path, fc, claims=[
+        dict(id="C1", span="text", claim="ordinary"),
+        dict(id="C2", span="text", claim="complete set", kind="completeness"),
+    ])
+    claims = fc.load_claims(run)
+    assert "kind" not in claims[0]
+    assert claims[1]["kind"] == "completeness"
+    brief = fc.render_claims(claims, 0)
+    assert "claim: ordinary" in brief
+    assert "claim: [COMPLETENESS] complete set" in brief
+
+
+def test_prep_completeness_hints(fc, tmp_path, capsys):
+    run, _ = run_dir(tmp_path, fc, claims=[
+        dict(id="C1", para="¶1", span="Only gold qualifies.", claim="gold qualifies"),
+        dict(id="C2", para="¶3", span="Every coin is listed.", claim="complete set", kind="completeness"),
+    ])
+    long = "All " + ("rare " * 40) + "coins are listed."
+    (run / "source.md").write_text(
+        "[¶1] Only gold qualifies. The stall sells lonely trinkets.\n\n"
+        "[¶2] Це ПОВНИЙ ПЕРЕЛІК монет. Сусідня крамниця зачинена.\n\n"
+        "[¶3] Every coin is listed. All are checked.\n\n"
+        f"[¶4] {long}\n\n" + "\n\n".join(f"[¶{i}] Every coin is round." for i in range(5, 24))
+    )
+    fc.cmd_prep([str(run), "--heads", "sol"])
+    out = capsys.readouterr().out.splitlines()
+    hints = [line for line in out if line.startswith("COMPLETENESS?")]
+    assert hints[:4] == [
+        "COMPLETENESS? ¶1: Only gold qualifies.",
+        "COMPLETENESS? ¶2: Це ПОВНИЙ ПЕРЕЛІК монет.",
+        "COMPLETENESS? ¶3: All are checked.",
+        f"COMPLETENESS? ¶4: {long[:160]}",
+    ]
+    assert len(hints) == 20 and hints[-1].startswith("COMPLETENESS? ¶20:")
+    assert "... and 3 more" in out
+    assert out[-1].endswith(" coverage warnings; 23 completeness hints")
+
+    fc.cmd_prep([str(run), "--heads", "sol", "--only", "C1"])
+    out = capsys.readouterr().out
+    assert "23 completeness hints" in out and "COMPLETENESS? ¶3: Every coin is listed." not in out
+
+
+def test_collect_always_adjudicates_completeness(fc, tmp_path):
+    run, hs = run_dir(tmp_path, fc, claims=[
+        dict(id="C1", para="¶1", span="fee", claim="complete set", kind="completeness"),
+        dict(id="C2", para="¶1", span="fee", claim="ordinary"),
+    ])
+    for h in hs:
+        votes = [item(cid) for cid in ("C1", "C2")]
+        for vote in votes:
+            vote["evidence"][0]["kind"] = "primary"
+        answer(run, h["head"], votes)
+    checked, ordinary = collect(fc, run, "ok", "The official fee is seven dollars today")["rows"]
+    assert len(checked["backed"]) == 2
+    assert checked["review"] and not checked["auto_ok"] and "COMPLETENESS" in checked["flags"]
+    assert ordinary["auto_ok"] and not ordinary["review"]
+    table, adjudication = (run / "matrix.md").read_text().split("## Claims to adjudicate")
+    assert any(line.startswith("| C1 |") and "COMPLETENESS" in line for line in table.splitlines())
+    assert "### C1 [¶1] complete set" in adjudication
+    assert "### C2" not in adjudication
+
+
+def test_packet_marks_completeness_in_ledger(fc, tmp_path):
+    run, _ = run_dir(tmp_path, fc, claims=[dict(id="C1", span="text", claim="complete set", kind="completeness")])
+    fc.jdump([dict(id="C1", status="SUPPORTED")], run / "verdicts.json")
+    fc.cmd_packet([str(run)])
+    ledger = (run / "handoff.md").read_text().split("## Claim ledger")[1]
+    assert any(line.startswith("| C1 |") and "completeness" in line.lower() for line in ledger.splitlines())
+
+
+@pytest.fixture
+def misses_file(fc, tmp_path):
+    rows = [
+        dict(ts="2026-01-01T12:00:00", run="/runs/beta", ref="¶1", kind="omission", verdict="ERROR", problem="one\ntwo"),
+        dict(ts="2026-02-02T12:00:00", run="/runs/alpha", id="C3", verdict="ERROR", issue="x" * 161),
+        dict(ts="2026-02-03T12:00:00", run="/runs/alpha", form_id="F4", kind="", verdict="ERROR", fix="replace it"),
+        dict(ts="2026-03-04T12:00:00", run="/runs/beta", fact_id="A5", kind="omission", severity="major"),
+        dict(ts="2026-02-05T12:00:00", run="/runs/gamma", url="https://example.gov", quote="example", source="example"),
+    ]
+    target = tmp_path / "factcheck-misses.jsonl"
+    target.write_text("\n".join(json.dumps(r) for r in rows) + "\nbroken\n[]\n")
+    return target
+
+
+def test_misses_summary(fc, misses_file, capsys):
+    assert fc.main(["misses"]) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "total rows: 5", "by label:", "error: 2", "omission: 2", "unlabelled: 1",
+        "by month:", "2026-02: 3", "2026-01: 1", "2026-03: 1",
+        "top runs:", "alpha: 2", "beta: 2", "gamma: 1",
+        "skipped 2 unreadable lines",
+    ]
+
+
+@pytest.mark.parametrize("filters,expected", [
+    ([], ["2026-01-01\tbeta\t¶1\tomission\tone two",
+          "2026-02-02\talpha\tC3\terror\t" + "x" * 160,
+          "2026-02-03\talpha\tF4\terror\treplace it",
+          "2026-03-04\tbeta\tA5\tomission\t",
+          "2026-02-05\tgamma\t-\tunlabelled\t"]),
+    (["--kind", "error"], ["C3", "F4"]),
+    (["--run", "/runs/bet"], ["¶1", "A5"]),
+    (["--since", "2026-02-02"], ["C3", "F4", "A5", "-"]),
+    (["--kind", "omission", "--run", "beta", "--since", "2026-02-01"], ["A5"]),
+])
+def test_misses_list(fc, misses_file, capsys, filters, expected):
+    assert fc.main(["misses", "--list", *filters]) == 0
+    *lines, skipped = capsys.readouterr().out.splitlines()
+    assert skipped == "skipped 2 unreadable lines"
+    assert (lines if not filters else [line.split("\t")[2] for line in lines]) == expected
+
+
+def test_misses_top_five_runs(fc, misses_file, capsys):
+    with misses_file.open("a") as out:
+        for name in ("zeta", "epsilon", "delta"):
+            out.write(json.dumps(dict(ts="2026-01-01", run="/runs/" + name)) + "\n")
+    fc.main(["misses"])
+    runs = capsys.readouterr().out.split("top runs:\n")[1].splitlines()
+    assert runs == ["alpha: 2", "beta: 2", "delta: 1", "epsilon: 1", "gamma: 1", "skipped 2 unreadable lines"]
+
+
+def test_misses_missing_file(fc, capsys):
+    assert fc.main(["misses"]) == 0
+    assert capsys.readouterr().out == "no misses recorded\n"
+
+
+def test_misses_uses_claude_config_dir(fc, tmp_path, monkeypatch):
+    cfg = tmp_path / "custom"
+    state = cfg / "thinktank"
+    state.mkdir(parents=True)
+    (state / "factcheck-misses.jsonl").write_text('{"ts":"2026-01-01","run":"/runs/custom","id":"C1"}\n')
+    monkeypatch.delenv("FACTCHECK_LEDGER")
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(cfg))
+    proc = subprocess.run([sys.executable, SCRIPT, "misses", "--list"], capture_output=True, text=True)
+    assert proc.returncode == 0
+    assert proc.stdout == "2026-01-01\tcustom\tC1\tunlabelled\t\n"
+
+
+def test_completeness_hint_is_sentence_scoped(fc, capsys):
+    source = "[¶1] Only gold qualifies. Only brass is decorative. Every coin is checked."
+    claims = [
+        dict(para="¶1", span="ONLY   GOLD", kind="completeness"),
+        dict(para="¶1", span="Notes: every coin is checked.", kind="completeness"),
+    ]
+    assert fc.completeness_report(source, claims) == 1
+    assert capsys.readouterr().out == "COMPLETENESS? ¶1: Only brass is decorative.\n"
+
+
+@pytest.mark.parametrize("marker", ["усіх", "єдині", "жодного", "повного переліку"])
+def test_ukrainian_completeness_stems(fc, capsys, marker):
+    sentence = f"Йдеться про {marker}."
+    assert fc.completeness_report(f"[¶1] {sentence}", []) == 1
+    assert capsys.readouterr().out == f"COMPLETENESS? ¶1: {sentence}\n"
+
+
+@pytest.mark.parametrize("mode,expected", [
+    ([], [r"odd\ud800: 1", "beta: 1"]),
+    (["--list"], [r"2026-01-01" + "\tbeta\tC1\t" + r"odd\ud800" + "\t" + r"bad\ud800"]),
+])
+def test_misses_handles_surrogates_and_trailing_slash(fc, tmp_path, mode, expected):
+    (tmp_path / "factcheck-misses.jsonl").write_text(
+        json.dumps(dict(ts="2026-01-01", run="/runs/beta/", id="C1", kind="odd\ud800", problem="bad\ud800")) + "\n")
+    proc = subprocess.run([sys.executable, SCRIPT, "misses", *mode], capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stderr
+    assert all(line in proc.stdout.splitlines() for line in expected)
+
+
+@pytest.mark.parametrize("with_fallback", [False, True])
+def test_factcheck_last_failure_keeps_log_and_is_not_classified(fc, tmp_path, monkeypatch, with_fallback):
+    run, hs = run_dir(tmp_path, fc, "sol:1")
+    fc.REGISTRY["sol"] = dict(fc.REGISTRY["sol"], fallback=["fallback"] if with_fallback else [])
+    fc.REGISTRY["fallback"] = dict(channel="codex", model="fallback-model", web=True)
+    fake(tmp_path, "codex", """
+import sys
+print('quota: ' + sys.argv[sys.argv.index('-m') + 1])
+raise SystemExit(1)
+""")
+    classified = []
+    classify = fc.headreg.failure_class
+    def record(log):
+        with open(log) as f:
+            classified.append(f.readline().strip())
+        return classify(log)
+    monkeypatch.setattr(fc.headreg, "failure_class", record)
+    job = dict(hs[0], job="sol-1")
+    assert fc.run_head(str(run), job, 2).startswith("error")
+    assert classified == ([f"quota: {job['model']}"] if with_fallback else [])
+    logs = run / "log"
+    last_model = "fallback-model" if with_fallback else job["model"]
+    assert f"quota: {last_model}" in (logs / "sol-1.log").read_text()
+    assert sorted(p.name for p in logs.glob("sol-1.attempt*.log")) == (["sol-1.attempt1.log"] if with_fallback else [])
+    data = fc.jload(run / "out/sol-1.meta.json")
+    assert "answered_by" not in data
+    if with_fallback:
+        assert (data["requested_head"], data["requested_model"], data["fallback_reason"], data["attempts"]) == (
+            "sol", job["model"], "quota", 2)
+
+
+def test_factcheck_cleans_attempt_logs_only_on_rerun(fc, tmp_path):
+    run, hs = run_dir(tmp_path, fc, "sol:1")
+    job = dict(hs[0], job="sol-1")
+    fake(tmp_path, "codex", ARGV_CODEX.format(log=str(tmp_path / "argv"), answer="answer"))
+    assert fc.run_head(str(run), job, 2).startswith("ok")
+    stale = run / "log/sol-1.attempt3.log"
+    stale.write_text("old attempt")
+    assert fc.run_head(str(run), job, 2).startswith("skip")
+    assert stale.is_file()
+    (run / "out/sol-1.md").unlink()
+    assert fc.run_head(str(run), job, 2).startswith("ok")
+    assert not stale.exists()
+
+
+def test_factcheck_non_agy_brief_normalizes_newlines(fc, tmp_path):
+    path = fake(tmp_path, "normalized", """
+import sys
+from pathlib import Path
+Path(sys.argv[sys.argv.index('--out') + 1]).write_bytes(sys.stdin.buffer.read())
+""")
+    fc.REGISTRY["normalized"] = dict(channel="command", model="m", web=True, command=[str(path)])
+    fc.HEADS["normalized"] = ("command", "m", "-")
+    fc.WEB.add("normalized")
+    run, hs = run_dir(tmp_path, fc, "normalized:1")
+    (run / "briefs/normalized-1.md").write_bytes(b"a\r\nb\rc")
+    assert fc.run_head(str(run), dict(hs[0], job="normalized-1"), 2).startswith("ok")
+    assert (run / "out/normalized-1.md").read_bytes() == b"a\nb\nc"
