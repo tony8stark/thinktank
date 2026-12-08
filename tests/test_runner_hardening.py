@@ -641,6 +641,70 @@ def test_fallback_failure_class(tmp_path, env, tail, want):
     assert cli(env, 'failure-class', str(log)).stdout.strip() == want
 
 
+@pytest.mark.parametrize('diagnostic,reason', [
+    ('{"status":"ERROR","error":"Invalid model selection","usage":{}}', 'missing_model'),
+    ('{"event":"result","result":{"status":"ERROR","error":"Individual quota reached."}}', 'quota'),
+    ('error: Individual quota reached. Please upgrade your subscription to increase your limits.', 'quota'),
+    ('HTTP 429: request rejected', 'quota'),
+    ('HTTP 404: model "vendor/model" not found', 'missing_model'),
+])
+def test_fallback_classifies_diagnostics(tmp_path, env, diagnostic, reason):
+    log = tmp_path / 'head.log'
+    log.write_text(f'{diagnostic}\nhead failed\n')
+    assert load(env).failure_class(log) == reason
+
+
+@pytest.mark.parametrize('ending,reason', [('TIMEOUT after 1s', 'timeout'), ('Unexpected disconnect', 'other')])
+@pytest.mark.parametrize('envelope', ['', 'OpenAI Codex v0.0.0\n--------\nuser\n'])
+def test_fallback_ignores_transcript_prose(tmp_path, env, ending, reason, envelope):
+    log = tmp_path / 'head.log'
+    prose = 'Explain quota exceeded, rate limit, HTTP 429 and model not found in prose.'
+    if envelope:
+        prose += '\nERROR: HTTP 429\n' + 'ordinary transcript line\n' * 20 + prose + '\nUnknown model'
+    log.write_text(f'{envelope}{prose}\n{ending}\n')
+    assert load(env).failure_class(log) == reason
+
+
+@pytest.mark.parametrize('diagnostic,reason', [
+    ('2026-01-01T00:00:00Z ERROR codex_models_manager::manager: unknown model', 'missing_model'),
+    ('2026-01-01T00:00:00Z ERROR codex_models_manager::manager: HTTP 429', 'quota'),
+])
+def test_fallback_keeps_codex_renderer_diagnostics(tmp_path, env, diagnostic, reason):
+    log = tmp_path / 'head.log'
+    log.write_text(f'OpenAI Codex v0.0.0\n--------\nuser\n{diagnostic}\nERROR: request failed\n')
+    assert load(env).failure_class(log) == reason
+
+
+def test_fallback_ignores_quota_in_successful_agy_payload(tmp_path, env):
+    log = tmp_path / 'head.log'
+    log.write_text('{"event":"result","result":{"status":"SUCCESS","response":"ERROR: HTTP 429"}}\n'
+                   'TIMEOUT after 1s\n')
+    assert load(env).failure_class(log) == 'timeout'
+
+
+def test_fallback_ignores_prose_starting_with_error_or_http_status(tmp_path, env):
+    log = tmp_path / 'head.log'
+    log.write_text('HTTP 429 is one response when the service hits its rate limit.\n'
+                   'Error budgets should explain when quota exceeded or model not found can occur.\n')
+    assert load(env).failure_class(log) == 'other'
+
+
+def test_opencode_keeps_legacy_stderr_diagnostics(tmp_path, env, monkeypatch):
+    heads = load(env)
+    monkeypatch.setattr(heads, 'opencode_command', lambda *args: (['opencode'], {}))
+
+    def fail(*args, stderr, **kwargs):
+        stderr.write('Provider said the quota was reached\n')
+        return 1
+
+    monkeypatch.setattr(heads, 'run_in_group', fail)
+    log = tmp_path / 'head.log'
+    with log.open('w') as stream:
+        status, *_ = heads.call_opencode({'model': 'm'}, 'brief', tmp_path / 'answer', stream, 1)
+    assert status == 'error'
+    assert heads.failure_class(log) == 'quota'
+
+
 @pytest.mark.parametrize('prompt,limit', [('hi', 150000), ('', 7), ('x' * 500000, 150000),
     ('Привіт\nаб🙂\nвгд\n' * 47, 17), ('short\nnext line', 10)],
     ids=['short', 'empty', '500k-single-line', 'mixed-utf8', 'line-boundary'])
@@ -725,13 +789,13 @@ def test_runner_classifies_final_failures_with_or_without_fallback(tmp_path, env
     env.update(MODE='quota-all', CLASSIFIED=str(records))
     wrapper = fake_bin(tmp_path, 'python3', '''
 if [ "$2" = failure-class ]; then
-  echo "$3" >> "$CLASSIFIED"
+  echo "$4 $5" >> "$CLASSIFIED"
 fi
 exec ''' + shlex.quote(sys.executable) + ' "$@"')
     env['PATH'] = wrapper + os.pathsep + env['PATH']
     result = run(tmp_path, env, 'gemini')
     assert result.returncode == 1, result.stdout + result.stderr
-    assert len(records.read_text().splitlines()) == (3 if with_fallback else 1)
+    assert records.read_text().splitlines() == ["--channel agy"] * (3 if with_fallback else 1)
     assert meta(tmp_path, 'gemini')['failure'] == 'quota'
     if not with_fallback:
         logs = tmp_path / 'run/log'
@@ -782,8 +846,8 @@ def test_agy_stream_limits_decoded_message_bytes_including_headers(tmp_path, env
 
 @pytest.mark.parametrize('body,failure', [
     ('exec sleep 60', 'timeout'),
-    ('echo "HTTP 429" >&2; exit 1', 'quota'),
-    ('echo "Unknown model" >&2; exit 1', 'missing_model'),
+    ('echo "ERROR: HTTP 429" >&2; exit 1', 'quota'),
+    ('echo "ERROR: Unknown model" >&2; exit 1', 'missing_model'),
     ('exit 0', 'empty'),
     ('while [ "$1" != -o ]; do shift; done; printf " \n" > "$2"', 'empty'),
     ('while [ "$1" != -o ]; do shift; done; echo "I cannot help with that." > "$2"; exit 7', 'other'),
@@ -840,7 +904,7 @@ echo "HTTP 429" >&2
 
 
 @pytest.mark.parametrize("ending", ["exit 0", "exec sleep 60"])
-@pytest.mark.parametrize("diagnostic,reason", [("HTTP 429", "quota"), ("Unknown model", "missing_model")])
+@pytest.mark.parametrize("diagnostic,reason", [("ERROR: HTTP 429", "quota"), ("error: Unknown model", "missing_model")])
 def test_runner_fallback_despite_empty_or_timed_out_attempt(tmp_path, env, ending, diagnostic, reason):
     (tmp_path / "heads.json").write_text(json.dumps({"heads": {
         "sol": {"channel": "codex", "model": "primary", "fallback": ["astra"]}}}))
@@ -886,3 +950,114 @@ echo "I cannot help with that." > "$2"
     assert meta(tmp_path, head)["failure"] == "refusal"
     assert not (tmp_path / f"run/out/{head}-1.md").exists()
     assert not (tmp_path / f"run/tmp/{head}-1/answer.md").exists()
+
+
+def test_codex_fatal_error_at_the_end_of_the_transcript_is_classified(tmp_path):
+    """codex prints its fatal error as a bare ERROR line and exits; the same words earlier are transcript text."""
+    heads = load({})
+    head = "OpenAI Codex v0.0.0\n--------\nuser\n"
+    filler = "".join(f"line {i} of the brief\n" for i in range(40))
+    cases = {
+        "capacity.log": (head + filler + "ERROR: Selected model is at capacity. Please try a different model.\n" * 2, "quota"),
+        "limit.log": (head + filler + "ERROR: You've hit your usage limit. Try again later.\n", "quota"),
+        "model.log": (head + filler + "ERROR: The model is not supported when using Codex with this account.\n", "missing_model"),
+        "echo.log": (head + "ERROR: usage limit reached\n" + filler + "ERROR: workspace routing discovery timed out\n", "other"),
+    }
+    for name, (text, expected) in cases.items():
+        log = tmp_path / name; log.write_text(text)
+        assert heads.failure_class(str(log)) == expected, name
+
+
+@pytest.mark.parametrize("channel,prefix", [("codex", "ERROR: "), ("agy", "agy result error: "), (None, "error: ")])
+@pytest.mark.parametrize("reason", ["insufficient_quota", "rate_limit_exceeded", "RESOURCE_EXHAUSTED",
+                                    "quotas", "rate limited", "status_code=429"])
+def test_fallback_quota_reason_variants(tmp_path, env, channel, prefix, reason):
+    log = tmp_path / "log"
+    log.write_text(prefix + reason + "\n")
+    flags = ["--channel", channel] if channel else []
+    result = cli(env, "failure-class", str(log), *flags)
+    assert (result.returncode, result.stdout) == (0, "quota\n")
+
+
+@pytest.mark.parametrize("channel", ["command", "opencode"])
+def test_unknown_cli_uses_raw_tail_without_header(tmp_path, env, channel):
+    log = tmp_path / "log"
+    log.write_text("x" * 5000 + " provider says quota exceeded\nwrapper exited\n")
+    assert load({}).failure_class(log, channel) == "quota"
+
+
+@pytest.mark.parametrize("prefix", ["ERROR: ", "error: ", "stream error: "])
+def test_codex_bare_errors_only_in_last_twenty_nonempty_lines(tmp_path, env, prefix):
+    log = tmp_path / "log"
+    diagnostic = prefix + "rate limited\n"
+    filler = "ordinary transcript line\n" * 20
+    heads = load({})
+    log.write_text(diagnostic + filler)
+    assert heads.failure_class(log, "codex") == "other"
+    log.write_text(diagnostic + "ordinary transcript line\n" * 19 + "\n" * 30)
+    assert heads.failure_class(log, "codex") == "quota"
+    log.write_text(filler + diagnostic)
+    assert heads.failure_class(log, "codex") == "quota"
+
+
+def test_codex_warn_logger_diagnostic(tmp_path, env):
+    log = tmp_path / "log"
+    heads = load({})
+    log.write_text("2026-12-08T12:01:02.369Z  WARN codex_client::transport: insufficient_quota\n"
+                   + "ordinary transcript line\n" * 20)
+    assert heads.failure_class(log, "codex") == "quota"
+    log.write_text("2026-12-08T12:01:02.369Z  WARN codex_quota::client: unexpected disconnect\n")
+    assert heads.failure_class(log, "codex") == "other"
+
+
+@pytest.mark.parametrize("newline", ["", "\n"])
+def test_keeps_tail_of_one_long_final_line(tmp_path, env, newline):
+    log = tmp_path / "log"
+    # Align the diagnostic with the start of the 4,000 retained bytes.
+    ending = " model not found" + newline
+    tail = "ERROR: ".ljust(4000 - len(ending), "x") + ending
+    log.write_text("x" * 6000 + tail)
+    assert load({}).failure_class(log, "codex") == "missing_model"
+
+
+@pytest.mark.parametrize("line,reason", [
+    ("error: insufficient_quota", "quota"),
+    ("Error: rate_limit_exceeded", "quota"),
+    ("agy: model not found", "missing_model"),
+    ("warning: invalid model selection (model disabled)", "missing_model"),
+    ('{"status":"ERROR","error":"RESOURCE_EXHAUSTED"}', "quota"),
+    ('{"event":"result","result":{"status":"ERROR","error":"model not found"}}', "missing_model"),
+    ('{"event":"step_update","error":"invalid model selection"}', "other"),
+    ('{"event":"result","result":{"status":"SUCCESS","response":"invalid model selection"}}', "other"),
+])
+def test_agy_diagnostic_shapes(tmp_path, env, line, reason):
+    log = tmp_path / "log"
+    log.write_text(line + "\n")
+    assert load({}).failure_class(log, "agy") == reason
+
+
+@pytest.mark.parametrize("message,reason", [("Individual quota reached.", "quota"),
+                                           ("Invalid model selection", "missing_model")])
+@pytest.mark.parametrize("stream", [True, False])
+def test_classifies_log_written_by_call_agy(tmp_path, env, monkeypatch, message, reason, stream):
+    import shlex
+    head = load({})
+    payload = {"status": "ERROR", "error": message + "\n" + "x" * 6000, "response": ""}
+    if stream:
+        payload = {"event": "result", "result": payload}
+    bindir = fake_bin(tmp_path, "agy", f"""
+if [ "$1" = --help ]; then
+  echo {shlex.quote('--input-format' if stream else 'legacy CLI')}
+  exit 0
+fi
+printf '%s\n' {shlex.quote(json.dumps(payload))}
+exit 1
+""")
+    monkeypatch.setenv("PATH", clean_path(tmp_path, bindir))
+    log = tmp_path / "log"
+    with log.open("w") as streamlog:
+        status, *_ = head.call_agy({"model": "m"}, "brief", tmp_path / "answer", streamlog, 2, project="test")
+    assert status == "error"
+    lines = [line for line in log.read_text().splitlines() if line.startswith("agy result error: ")]
+    assert lines == ["agy result error: " + (message + " " + "x" * 6000)[:500]]
+    assert head.failure_class(log, "agy") == reason

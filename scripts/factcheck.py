@@ -385,7 +385,7 @@ def run_head(run, h, timeout):
         if status == "ok": break
         if os.path.exists(out): os.remove(out)
         if attempts == len(candidates): break
-        reason = headreg.failure_class(log)
+        reason = headreg.failure_class(log, ch)
         if reason not in ("quota", "missing_model"): break
         first_reason = first_reason or reason
         archive = os.path.join(run, "log", f"{job}.attempt{attempts}.log")

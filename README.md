@@ -75,9 +75,21 @@ claude plugin update thinktank@thinktank
 
 and restart Claude Code.
 
-Whatever you choose, when a newer version is out ThinkTank and FactCheck add one line about it at the end of their report.
+Whatever you choose, when a newer version is out ThinkTank and FactCheck add one line about it at the end of their report. You can answer it with "update thinktank": Claude then runs the two update commands itself and tells you to restart.
 
 Every version is listed on the [Releases page](https://github.com/tony8stark/thinktank/releases) and in [CHANGELOG.md](CHANGELOG.md). To hear about new ones from GitHub, use Watch, Custom, Releases on the repo page.
+
+### When the panel starts by itself
+
+The skills are meant to fire without being asked: a code review, a design question or a conclusion from data should start a panel, a text with factual claims a fact-check. How reliably that happens depends on the model running your session. `tests/evals/skill_triggers.py` measures it on 15 fixed prompts in headless sessions without your user settings, counting the first tool call. On 2026-12-08, 3 runs per prompt:
+
+| | panel prompts (4) | fact-check prompts (2) | other prompts (9) |
+|---|---|---|---|
+| Sonnet | 12 of 12 asked for the panel | 5 of 6 | 0 of 27 asked for a skill |
+| Opus | 4 of 12 | 6 of 6 | 0 of 27 |
+| Opus, reminder on | 10 of 12 | 6 of 6 | 0 of 27 |
+
+A few fixed prompts in a bare session are not your work, so read the table as a direction, not a rate: on Opus, switch the reminder below on, or call `/thinktank:thinktank` yourself when you want a panel.
 
 ### Reminder hook
 
@@ -206,7 +218,8 @@ To tell you about new versions, the plugin fetches its own `plugin.json` from Gi
 - `scripts/thinktank.sh` parallel runner (writes `out/<head>.md` + `.meta.json`; a failed head's meta says why in `failure`), `scripts/ledger.py` (ledger line, `summary.json` for the run, `--stats` over the ledger)
 - `scripts/factcheck.py` (setup, init, extract, prep, run, collect, packet, rehearse, pro, misses; see its docstring). `factcheck.py setup` creates a restricted agy project `factcheck` (read_url + search_web only).
 - `hooks/hooks.json`, `hooks/thinktank-check.sh` the reminder line, off until switched on.
-- `tests/test_skill_lint.py` checks names in the skill texts, this README and AGENTS.md against the scripts: subcommands, flags (per script), shipped heads and their model ids, agents, paths, three size and timeout limits. It does not check that the prose describes the behaviour correctly.
+- `tests/evals/skill_triggers.py` opt-in check of when the skills fire: real headless `claude -p` sessions on a fixed set of prompts (costs tokens, not part of the test suite or CI).
+- `tests/test_skill_lint.py` checks names in the skill texts, this README and AGENTS.md against the scripts: subcommands, flags (per subcommand where the source allows it), shipped heads and their model ids, agents, paths, three size and timeout limits. It does not check that the prose describes the behaviour correctly.
 
 Runs go to `~/.local/share/thinktank/runs/`, ledgers to `~/.claude/thinktank/` (or `$CLAUDE_CONFIG_DIR/thinktank/` when you run Claude Code with a separate config directory; override with `THINKTANK_LEDGER`, `FACTCHECK_LEDGER`).
 

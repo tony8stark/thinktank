@@ -10,7 +10,7 @@
   resolved-model <log>              last resolved model in a log, or nothing; always exits 0
   model <name>                      "channel model effort" for one head (exit 1 if unknown), used by thinktank.sh
   fallback <name>                   print the primary and its fallbacks as "name channel model effort"
-  failure-class <log>               print timeout, too_large, empty, quota, missing_model or other from the log tail
+  failure-class <log> [--channel CH] classify the log tail as timeout, too_large, empty, quota, missing_model or other
   answer-check <answer-file>         print ok, empty or refusal; exit 0
   reminder on|off|status             control the prompt reminder switch
   call <name> <brief> <out> <log> [--timeout S] [--web] [--effort E] [--cwd DIR] [--queue-timeout S] [--agy-project NAME]
@@ -185,20 +185,111 @@ def fallback_chain(name, heads=None):
                      if n in heads and heads[n]["channel"] not in NO_FALLBACK]
 
 
-def failure_class(log_path):
+LEGACY_QUOTA_REASON = r"quota|rate[-_ ]?limit|resource_exhausted|usage limit|too many requests"
+QUOTA_REASON = LEGACY_QUOTA_REASON + r"|model is at capacity"
+HTTP_QUOTA = r"(?:http|status(?:_code)?|code|error)(?: error)?[\s:=]+429\b"
+MISSING_MODEL_REASON = (
+    r"invalid model selection|not a valid model id|model is not supported|model not found|model_not_found|"
+    r"unknown model|model ['\"\x60]?[\w./:@-]+['\"\x60]? (?:not found|does not exist)|"
+    r"agy model not found in the live catalogue"
+)
+DIAGNOSTIC_PREFIX = re.compile(
+    r"^(?:\[error\]|error:|stream error:|quota:|HTTP(?: Error)? \d{3}:|"
+    r"status\s*:\s*\d{3}\b|code\s*:|agy result error:|agy model not found in the live catalogue:)", re.I
+)
+CODEX_DIAGNOSTIC = re.compile(
+    r"^\d{4}-\d\d-\d\dT[\d:.]+(?:Z|[+-]\d\d:\d\d)\s+(?:ERROR|WARN)\s+"
+    r"(?:codex[\w.-]*(?:::[\w.-]+)*:\s+)?"
+)
+HTTP_DIAGNOSTIC = re.compile(r"^HTTP (\d{3}): (.*)$")
+OLLAMA_MISSING_MODEL = re.compile(r"^model (\S+) not found on \S+ \(ollama pull \1\)$")
+STANDALONE_DIAGNOSTIC = re.compile(
+    rf"(?:{QUOTA_REASON}|{HTTP_QUOTA}|{MISSING_MODEL_REASON}|"
+    r"Individual quota reached\.(?: Please upgrade your subscription to increase your limits\."
+    r"(?: Resets in [\dhms]+\.)?)?)", re.I
+)
+ANSI_STYLE = re.compile(r"\x1b\[[\d;]*m")
+OPENCODE_LOG_HEADER = "OpenCode stderr:"
+
+
+def agy_result_error(result):
+    if isinstance(result, dict) and result.get("status") in ("ERROR", None) and isinstance(result.get("error"), str):
+        return result["error"]
+    return None
+
+
+def agy_json_diagnostic(line):
+    event = agy_object(line)
+    if event.get("event") == "result":
+        return agy_result_error(event.get("result"))
+    if "event" not in event:
+        return agy_result_error(event)
+
+
+def failure_diagnostics(tail, channel):
+    lines = [ANSI_STYLE.sub("", raw) for raw in tail.splitlines()]
+    lines = [line for line in lines if line.strip()]
+    for i, line in enumerate(lines):
+        if channel == "codex":
+            # The human renderer echoes the brief. Bare errors are reliable
+            # only near the end, unlike timestamped logger diagnostics.
+            match = CODEX_DIAGNOSTIC.match(line)
+            if match:
+                yield line[match.end():]
+            elif i >= len(lines) - 20 and line.startswith(("ERROR:", "error:", "stream error")):
+                yield line
+        elif channel in ("openrouter", "local"):
+            match = HTTP_DIAGNOSTIC.fullmatch(line)
+            if match and match[1] != "402":
+                yield "quota" if match[1] == "429" else match[2]
+            elif channel == "local" and OLLAMA_MISSING_MODEL.fullmatch(line):
+                yield "model not found"
+        elif line.lstrip().startswith("{"):
+            diagnostic = agy_json_diagnostic(line)
+            if diagnostic is not None:
+                yield diagnostic
+        elif channel == "agy":
+            if (line.startswith(("agy result error:", "error:", "Error:", "agy:"))
+                    or "invalid model selection" in line.lower()):
+                yield line
+        elif DIAGNOSTIC_PREFIX.match(line) or STANDALONE_DIAGNOSTIC.fullmatch(line):
+            yield line
+
+
+def failure_class(log_path, channel=None):
     try:
         with open(log_path, "rb") as f:
-            size = f.seek(0, os.SEEK_END)
-            f.seek(max(0, size - 4000))
-            tail = f.read(4000).decode("utf-8", errors="replace")
+            if channel is None:
+                header = ANSI_STYLE.sub("", f.read(4000).decode("utf-8", errors="replace"))
+                if header.startswith(OPENCODE_LOG_HEADER + "\n"):
+                    channel = "opencode"
+                elif re.search(r"^OpenAI Codex v", header, re.M):
+                    channel = "codex"
+            offset = max(0, f.seek(0, os.SEEK_END) - 4000)
+            f.seek(max(0, offset - 1))
+            partial = offset and f.read(1) != b"\n"
+            raw = f.read(4000)
     except OSError:
         return "other"
-    if re.search(r"quota|rate[-_ ]?limit|resource_exhausted|usage limit|too many requests|"
-                 r"(?:http|status|code|error)\D{0,20}429\b", tail, re.I):
+    legacy = channel in ("command", "opencode")
+    if partial and not legacy:
+        # Ignore a cut first line if there is another line to inspect. A long
+        # final line may be all we have, with or without a closing newline.
+        _, _, rest = raw.partition(b"\n")
+        if rest:
+            raw = rest
+    tail = raw.decode("utf-8", errors="replace")
+    if legacy:
+        diagnostics = tail
+        quota_pattern = rf"{LEGACY_QUOTA_REASON}|(?:http|status|code|error)\D{{0,20}}429\b"
+    else:
+        diagnostics = "\n".join(failure_diagnostics(tail, channel))
+        quota_pattern = rf"{QUOTA_REASON}|{HTTP_QUOTA}"
+    if re.search(quota_pattern, diagnostics, re.I):
         return "quota"
-    if re.search(r"invalid model selection|not a valid model id|model is not supported|model not found|model_not_found|"
-                 r"unknown model|model ['\"\x60]?[\w./:@-]+['\"\x60]? (?:not found|does not exist)|"
-                 r"agy model not found in the live catalogue", tail, re.I):
+    model_pattern = (MISSING_MODEL_REASON + r"|no such model"
+                     if channel in ("openrouter", "local") else MISSING_MODEL_REASON)
+    if re.search(model_pattern, diagnostics, re.I):
         return "missing_model"
     if re.search(r"^(?:TIMEOUT after \d+s|TimeoutError: .*)$", tail, re.M):
         return "timeout"
@@ -446,7 +537,8 @@ def call_openrouter(h, prompt, out, logf, timeout, web=False, effort=None):
         with urllib.request.urlopen(req, timeout=timeout) as r: d = json.load(r)
     except urllib.error.HTTPError as e:
         message = provider_error(e.read(65536).decode(errors="replace")) or "(no error message)"
-        logf.write(f"HTTP {e.code}: {message[:500]}\n")
+        message = " ".join(message.splitlines())[:500]
+        logf.write(f"HTTP {e.code}: {message}\n")
         return "error", None, None, None, None
     except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
         if is_socket_timeout(e):
@@ -506,6 +598,7 @@ def call_opencode(h, prompt, out, logf, timeout, web=False, effort=None, cwd=Non
     cmd, extra = command
     env = dict(os.environ, **extra)
     with tempfile.TemporaryDirectory(prefix="thinktank-opencode-") as scratch, tempfile.TemporaryFile(mode="w+") as output:
+        logf.write(OPENCODE_LOG_HEADER + "\n"); logf.flush()
         rc = run_in_group(cmd, timeout, stdin=subprocess.DEVNULL, stdout=output, stderr=logf,
                           cwd=cwd or scratch, env=env, text=True)
         output.seek(0); text = output.read()
@@ -669,6 +762,12 @@ class AgyLog:
         self.logf.flush()
 
 
+def log_agy_result_error(result, logf):
+    message = agy_result_error(result)
+    if message is not None:
+        logf.write("agy result error: " + " ".join(message.splitlines())[:500] + "\n")
+
+
 def call_agy(h, prompt, out, logf, timeout, web=False, effort=None, cwd=None, project=None):
     """Run agy in the caller's scoped project, using stdin turns when supported."""
     bad = ("error", None, None, None, None)
@@ -703,8 +802,7 @@ def call_agy(h, prompt, out, logf, timeout, web=False, effort=None, cwd=None, pr
     if stream:
         results = [d.get("result") for d in objects if d.get("event") == "result"]
         for result in results:
-            if isinstance(result, dict) and result.get("status") == "ERROR" and isinstance(result.get("error"), str):
-                logf.write(result["error"] + "\n")
+            log_agy_result_error(result, logf)
         if len(results) != len(lines):
             logf.write(f"agy stream failed: expected {len(lines)} results, received {len(results)}\n")
             complete = False
@@ -717,7 +815,8 @@ def call_agy(h, prompt, out, logf, timeout, web=False, effort=None, cwd=None, pr
             logf.write("agy stream failed: the model acknowledged the last part instead of answering\n")
             complete = False
     else:
-        result = next((d for d in reversed(list(objects)) if "response" in d or "result" in d), {})
+        result = next((d for d in reversed(list(objects)) if "response" in d or "result" in d or agy_result_error(d) is not None), {})
+        log_agy_result_error(result, logf)
         answer = result.get("response") or result.get("result")
     usage = result.get("usage")
     if usage is None: usage = {}
@@ -847,7 +946,7 @@ def call_local(h, prompt, out, logf, timeout, web=False, effort=None, cwd=None, 
     except urllib.error.HTTPError as e:
         detail = provider_error(e.read(65536).decode(errors="replace")) or "(no error message)"
         if secret: detail = detail.replace(secret, "[redacted]")
-        detail = detail[:300]
+        detail = " ".join(detail.splitlines())[:300]
         return fail(f"HTTP {e.code}: {detail}")
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         if is_socket_timeout(e):
@@ -945,7 +1044,9 @@ def update_notice():
     latest = latest_version()
     new = parse_version(latest)
     if not new or new <= have: return None
-    return (f"thinktank {latest} is available (running: {running}). Update: claude plugin marketplace update thinktank "
+    latest, running = (".".join(map(str, version)) for version in (new, have))
+    return (f'thinktank {latest} is available (running: {running}). Reply "update thinktank" and Claude runs the update, '
+            "or run it yourself: claude plugin marketplace update thinktank "
             "&& claude plugin update thinktank@thinktank, then restart Claude Code; if auto-update already fetched it, "
             "/reload-plugins is enough. Changes: https://github.com/tony8stark/thinktank/releases")
 
@@ -975,8 +1076,11 @@ def _main(a):
         if model is not None: print(model)
         return 0
     if cmd == "failure-class":
-        if len(a) != 2: raise RegistryError("failure-class <log>")
-        print(failure_class(a[1])); return 0
+        parser = argparse.ArgumentParser(prog="heads.py failure-class")
+        parser.add_argument("log")
+        parser.add_argument("--channel", choices=(*CLI_CHANNELS, "openrouter", "local", "command"))
+        args = parser.parse_args(a[1:])
+        print(failure_class(args.log, args.channel)); return 0
     if cmd == "answer-check":
         if len(a) != 2: raise RegistryError("usage: heads.py answer-check <answer-file>")
         try:

@@ -915,19 +915,19 @@ def test_factcheck_last_failure_keeps_log_and_is_not_classified(fc, tmp_path, mo
     fc.REGISTRY["fallback"] = dict(channel="codex", model="fallback-model", web=True)
     fake(tmp_path, "codex", """
 import sys
-print('quota: ' + sys.argv[sys.argv.index('-m') + 1])
+print('ERROR: quota: ' + sys.argv[sys.argv.index('-m') + 1])
 raise SystemExit(1)
 """)
     classified = []
     classify = fc.headreg.failure_class
-    def record(log):
+    def record(log, channel=None):
         with open(log) as f:
-            classified.append(f.readline().strip())
-        return classify(log)
+            classified.append((channel, f.readline().strip()))
+        return classify(log, channel)
     monkeypatch.setattr(fc.headreg, "failure_class", record)
     job = dict(hs[0], job="sol-1")
     assert fc.run_head(str(run), job, 2).startswith("error")
-    assert classified == ([f"quota: {job['model']}"] if with_fallback else [])
+    assert classified == ([("codex", f"ERROR: quota: {job['model']}")] if with_fallback else [])
     logs = run / "log"
     last_model = "fallback-model" if with_fallback else job["model"]
     assert f"quota: {last_model}" in (logs / "sol-1.log").read_text()

@@ -233,7 +233,7 @@ PYDONE
         esac
       fi
       if [ "$reason" != refusal ]; then
-        log_reason=$(python3 "$HEADS_PY" failure-class "$LOG") || log_reason=other
+        log_reason=$(python3 "$HEADS_PY" failure-class "$LOG" --channel "$ch") || log_reason=other
         case "$log_reason" in
           quota|missing_model) reason="$log_reason" ;;
           *) reason="${reason:-$log_reason}" ;;

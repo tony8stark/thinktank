@@ -67,8 +67,8 @@ class FakeOpenRouter(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
 
 
-def serve():
-    srv = http.server.HTTPServer(("127.0.0.1", 0), FakeOpenRouter)
+def serve(handler=FakeOpenRouter):
+    srv = http.server.HTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv, f"http://127.0.0.1:{srv.server_port}/v1/chat/completions"
 
@@ -87,6 +87,7 @@ def test_openrouter_call_sends_effort_web_and_key(tmp_path):
         with open(tmp_path / "b.log", "w") as lf:
             r = m.call_openrouter({"model": "bad/model", "effort": "-"}, "hi", str(tmp_path / "b.md"), lf, 10)
         assert r[0] == "error" and not (tmp_path / "b.md").exists() and "HTTP 400" in (tmp_path / "b.log").read_text()
+        assert m.failure_class(tmp_path / "b.log", "openrouter") == "missing_model"
         assert "reasoning" not in FakeOpenRouter.seen[-1][1]
     finally:
         srv.shutdown()
@@ -597,3 +598,75 @@ def test_legacy_socket_timeout(tmp_path, monkeypatch, channel, wrapped):
     result = h.CALLS[channel]({"model": "fake", "backend": "openai"}, "brief", tmp_path / "out", log, 1)
     assert result[0] == "error"
     assert "TIMEOUT after 1s" in log.getvalue()
+
+
+HTTP_ERRORS = [
+    (429, "request rejected", "quota"),
+    (503, "insufficient_quota", "quota"),
+    (503, "upstream status_code=429", "quota"),
+    (404, "model_not_found", "missing_model"),
+    (400, "no such model", "missing_model"),
+    (402, "quota unavailable: add credits", "other"),
+    (402, "credit exhausted\nHTTP 429: add credits", "other"),
+    (400, "input_tokens: 429", "other"),
+]
+
+
+def check_logged_http_error(heads, tmp_path, channel, model, status, message, want, **config):
+    log = tmp_path / "http.log"
+    with log.open("w") as stream:
+        result = heads.CALLS[channel]({"model": model, "backend": "openai", **config}, "brief",
+                                      tmp_path / "answer", stream, 1)
+    assert result[0] == "error"
+    assert log.read_text() == f"HTTP {status}: " + " ".join(message.splitlines()) + "\n"
+    assert heads.failure_class(log, channel) == want
+
+
+@pytest.mark.parametrize("status,message,want", HTTP_ERRORS)
+@pytest.mark.parametrize("channel", ["openrouter", "local"])
+def test_classifies_http_log_written_by_real_call(local_heads, tmp_path, monkeypatch, status, message, want, channel):
+    import io
+    from types import SimpleNamespace
+    from urllib.error import HTTPError
+
+    def fail(req, timeout):
+        body = json.dumps({"error": {"message": message}}).encode()
+        raise HTTPError(req.full_url, status, "test", {}, io.BytesIO(body))
+
+    monkeypatch.setattr(local_heads.urllib.request, "urlopen", fail)
+    monkeypatch.setattr(local_heads.urllib.request, "build_opener", lambda *args: SimpleNamespace(open=fail))
+    check_logged_http_error(local_heads, tmp_path, channel, "demo", status, message, want)
+
+
+def test_classifies_provider_errors_over_loopback(local_heads, tmp_path, monkeypatch):
+    class ErrorServer(FakeOpenRouter):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            status, message, _ = HTTP_ERRORS[int(body["model"])]
+            self.send_response(status)
+            self.end_headers()
+            self.wfile.write(json.dumps({"error": {"message": message}}).encode())
+
+    server, url = serve(ErrorServer)
+    monkeypatch.setattr(local_heads, "OPENROUTER_URL", url)
+    try:
+        for channel in ("openrouter", "local"):
+            for index, (status, message, want) in enumerate(HTTP_ERRORS):
+                check_logged_http_error(local_heads, tmp_path, channel, str(index), status, message, want,
+                                        base_url=url.removesuffix("/chat/completions"))
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+@pytest.mark.parametrize("local_server", ["mock", "http"], indirect=True)
+def test_classifies_local_ollama_show_404(local_heads, local_server, tmp_path):
+    server, base = local_server
+    server.show_status = 404
+    result, _, message = local_call(local_heads, tmp_path, dict(model="quota-model", backend="ollama", base_url=base))
+    assert result[0] == "error"
+    log = tmp_path / "local.log"
+    log.write_text(message)
+    assert message.startswith("model quota-model not found on ")
+    assert local_heads.failure_class(log, "local") == "missing_model"
+    assert local_heads.failure_class(log, "openrouter") == "other"
