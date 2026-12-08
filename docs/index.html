@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ThinkTank: друга думка для вашого Claude</title>
+<meta name="description" content="Безкоштовний плагін для Claude Code: ставить одне запитання кільком моделям одразу і перевіряє факти в тексті за джерелами. Що потрібно, як встановити одним повідомленням, як користуватись.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;600;800&family=Golos+Text:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#f3eee3;--card:#fbf8f1;--ink:#16130f;--soft:#5d564b;--line:#d9d1bf;--hot:#e2401b;--hot-ink:#fff6ef;--ok:#1f6b4a;--no:#9a2b1c;--warn:#8a5a00}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 18px/1.65 "Golos Text",system-ui,sans-serif;-webkit-font-smoothing:antialiased;background-image:radial-gradient(var(--line) 1px,transparent 1px);background-size:22px 22px}
+a{color:inherit;text-decoration-color:var(--hot);text-decoration-thickness:2px;text-underline-offset:3px}
+a:hover{color:var(--hot)}
+.wrap{max-width:1040px;margin:0 auto;padding:0 24px}
+header.top{display:flex;justify-content:space-between;align-items:center;padding:22px 0;font:500 14px "JetBrains Mono",monospace}
+header.top nav a{margin-left:20px;text-decoration:none;color:var(--soft)}
+header.top nav a:hover{color:var(--hot)}
+.logo{font:800 16px Unbounded,sans-serif;letter-spacing:.02em}
+.logo i{color:var(--hot);font-style:normal}
+h1,h2,h3{font-family:Unbounded,sans-serif;line-height:1.12;margin:0}
+h1{font-size:clamp(38px,6.4vw,78px);font-weight:800;letter-spacing:-.02em}
+h1 em{font-style:normal;color:var(--hot)}
+h2{font-size:clamp(26px,3.4vw,38px);font-weight:600;margin-bottom:22px}
+h3{font-size:18px;font-weight:600;margin-bottom:8px}
+.hero{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.75fr);gap:40px;align-items:center;padding:44px 0 72px}
+.lead{font-size:21px;color:var(--soft);max-width:34em;margin:26px 0 30px}
+.btn{display:inline-block;background:var(--ink);color:var(--paper);font:600 15px Unbounded,sans-serif;padding:16px 24px;border-radius:999px;text-decoration:none;border:2px solid var(--ink);cursor:pointer;transition:transform .15s,background .15s}
+.btn:hover{background:var(--hot);border-color:var(--hot);color:var(--hot-ink);transform:translateY(-2px)}
+.btn.ghost{background:transparent;color:var(--ink);margin-left:10px}
+.tag{display:inline-block;font:500 13px "JetBrains Mono",monospace;border:1.5px solid var(--ink);border-radius:999px;padding:4px 12px;margin-bottom:22px;background:var(--card)}
+.panel{position:relative;aspect-ratio:1/1.05;max-width:360px;margin:0 auto;width:100%}
+.head{position:absolute;width:38%;aspect-ratio:1;border-radius:50%;border:2px solid var(--ink);background:var(--card);display:grid;place-items:center;font:600 14px Unbounded,sans-serif;animation:pop .7s both cubic-bezier(.2,1.4,.4,1)}
+.head:nth-child(1){left:0;top:4%;animation-delay:.1s}
+.head:nth-child(2){right:0;top:0;animation-delay:.25s}
+.head:nth-child(3){left:31%;top:30%;animation-delay:.4s;background:var(--ink);color:var(--paper)}
+.verdict{position:absolute;left:8%;right:8%;bottom:0;border:2px solid var(--ink);border-radius:18px;background:var(--hot);color:var(--hot-ink);padding:16px 18px;font:500 14px/1.5 "JetBrains Mono",monospace;box-shadow:6px 6px 0 var(--ink);animation:pop .7s .6s both cubic-bezier(.2,1.4,.4,1)}
+.verdict b{display:block;font:600 15px Unbounded,sans-serif;margin-bottom:6px}
+@keyframes pop{from{opacity:0;transform:scale(.7) translateY(14px)}to{opacity:1;transform:none}}
+section{padding:64px 0;border-top:2px solid var(--ink)}
+.num{font:500 13px "JetBrains Mono",monospace;color:var(--hot);display:block;margin-bottom:10px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:20px}
+.card{background:var(--card);border:2px solid var(--ink);border-radius:18px;padding:26px}
+.card p{margin:0;color:var(--soft)}
+.why{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:0 40px}
+.why li{padding:18px 0 18px 34px;border-bottom:1.5px solid var(--line);position:relative}
+.why li::before{content:"";position:absolute;left:0;top:27px;width:16px;height:16px;border-radius:50%;background:var(--hot)}
+.need{display:grid;gap:14px}
+.row{display:grid;grid-template-columns:150px minmax(0,1fr);gap:20px;background:var(--card);border:2px solid var(--ink);border-radius:18px;padding:22px 26px;align-items:start}
+.row p{margin:0;color:var(--soft)}
+.row strong{color:var(--ink)}
+.pill{font:500 12px "JetBrains Mono",monospace;padding:5px 10px;border-radius:999px;border:1.5px solid currentColor;justify-self:start;margin-top:3px}
+.must{color:var(--hot-ink);background:var(--hot);border-color:var(--hot)}
+.good{color:var(--ok)}
+.opt{color:var(--soft)}
+.note{margin-top:22px;color:var(--soft)}
+.os{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.os div{border:2px solid var(--ink);border-radius:18px;padding:20px 22px;background:var(--card)}
+.os b{font:600 18px Unbounded,sans-serif;display:block}
+.os span{font:500 13px "JetBrains Mono",monospace}
+.os p{margin:8px 0 0;font-size:16px;color:var(--soft)}
+.yes span{color:var(--ok)}.nope span{color:var(--no)}
+.install{background:var(--ink);color:var(--paper);border-radius:26px;padding:40px;border-top:0;margin:0 0 64px}
+.install h2{color:var(--paper)}
+.install p{color:#cfc7b6;max-width:40em}
+.steps{counter-reset:s;list-style:none;padding:0;margin:26px 0 0;display:grid;gap:10px}
+.steps li{counter-increment:s;padding-left:44px;position:relative;color:#e9e2d2}
+.steps li::before{content:counter(s);position:absolute;left:0;top:1px;width:28px;height:28px;border-radius:50%;background:var(--hot);color:var(--hot-ink);font:600 13px Unbounded,sans-serif;display:grid;place-items:center}
+.prompt{position:relative;background:#211d17;border:1.5px solid #4a4336;border-radius:16px;padding:22px 22px 70px;margin-top:26px;font:400 15px/1.7 "JetBrains Mono",monospace;color:#f1ead9;white-space:pre-wrap;word-break:break-word}
+.copy{position:absolute;right:16px;bottom:16px;background:var(--hot);color:var(--hot-ink);border:0;border-radius:999px;font:600 14px Unbounded,sans-serif;padding:12px 20px;cursor:pointer;transition:transform .15s}
+.copy:hover{transform:translateY(-2px)}
+.copy:focus-visible,.btn:focus-visible{outline:3px solid var(--hot);outline-offset:3px}
+.say{list-style:none;padding:0;margin:0 0 24px;display:grid;gap:12px}
+.say li{background:var(--card);border:2px solid var(--ink);border-radius:18px 18px 18px 4px;padding:14px 20px;max-width:36em;font-weight:500}
+.say li:nth-child(even){margin-left:auto;border-radius:18px 18px 4px 18px}
+kbd{font:500 15px "JetBrains Mono",monospace;background:var(--card);border:1.5px solid var(--ink);border-radius:8px;padding:2px 8px;white-space:nowrap}
+.know{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:26px 40px}
+.know p{margin:0;color:var(--soft)}
+footer{border-top:2px solid var(--ink);padding:30px 0 60px;font:400 14px "JetBrains Mono",monospace;color:var(--soft);display:flex;flex-wrap:wrap;gap:8px 26px}
+@media (max-width:760px){body{font-size:17px}.hero{grid-template-columns:1fr;padding-top:20px}.row{grid-template-columns:1fr;gap:8px}.install{padding:28px 20px;border-radius:20px}header.top nav{display:none}.btn.ghost{margin:10px 0 0}.say li:nth-child(even){margin-left:0}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <span class="logo">Think<i>Tank</i></span>
+  <nav><a href="#what">Що це</a><a href="#need">Що потрібно</a><a href="#install">Встановити</a><a href="#use">Як користуватись</a></nav>
+</header>
+
+<div class="hero">
+  <div>
+    <span class="tag">безкоштовний плагін для Claude Code</span>
+    <h1>Друга думка для вашого <em>Claude</em></h1>
+    <p class="lead">Одна модель може помилитися, але звучати цілком упевнено. ThinkTank ставить те саме запитання кільком моделям одразу, порівнює відповіді й показує, де їхні думки збігаються, а де розходяться.</p>
+    <a class="btn" href="#install">Встановити одним повідомленням</a>
+    <a class="btn ghost" href="#what">Що це таке</a>
+  </div>
+  <div class="panel" aria-hidden="true">
+    <div class="head">GPT</div>
+    <div class="head">Gemini</div>
+    <div class="head">Claude</div>
+    <div class="verdict"><b>Звіт</b>згодні всі: 3 пункти<br>бачила одна: 1, перевірено<br>ніхто не оцінив: 1</div>
+  </div>
+</div>
+
+<section id="what">
+  <span class="num">01</span>
+  <h2>Що це</h2>
+  <p>ThinkTank додає до Claude Code дві можливості.</p>
+  <div class="two">
+    <div class="card">
+      <h3>Панель</h3>
+      <p>Ви просите Claude переглянути код, обрати один із кількох варіантів або зробити висновок із цифр. Claude сам складає завдання і роздає його кільком моделям: GPT, Gemini та ще одному Claude. Кожна відповідає окремо й не бачить чужих відповідей. Потім Claude зводить усе в один звіт: що помітили всі, що помітила лише одна модель (це він перевіряє сам) і чого ніхто не оцінював.</p>
+    </div>
+    <div class="card">
+      <h3>Перевірка фактів</h3>
+      <p>Ви даєте текст перед публікацією. Кілька моделей шукають джерело для кожного твердження: ціни, дати, правила, вимоги. Потім програма сама відкриває кожну сторінку й перевіряє, чи справді там є наведена цитата. Ви отримуєте виправлений текст і таблицю: що змінили і на основі якого джерела.</p>
+    </div>
+  </div>
+</section>
+
+<section id="why">
+  <span class="num">02</span>
+  <h2>Навіщо</h2>
+  <ul class="why">
+    <li>Моделі різних компаній помиляються в різних місцях. Якщо три незалежні відповіді збіглись, їм можна довіряти більше, ніж одній.</li>
+    <li>Цитата, якої немає на сторінці, до звіту не потрапить: посилання перевіряє програма, а не модель.</li>
+    <li>Нічого не треба запам'ятовувати. Пишете звичайними словами, а плагін вмикається сам.</li>
+    <li>У звіті видно, які моделі відповіли, які ні й чому.</li>
+  </ul>
+</section>
+
+<section id="need">
+  <span class="num">03</span>
+  <h2>Що потрібно</h2>
+  <div class="need">
+    <div class="row"><span class="pill must">обов'язково</span><p><strong>Claude Code.</strong> Це режим роботи Claude з файлами на вашому комп'ютері. Він є в <a href="https://claude.com/download">програмі Claude для комп'ютера</a> (вкладка Code) і потребує <a href="https://claude.com/pricing">платної підписки Claude</a>: Pro або Max, у безкоштовному плані його немає. Цього вже досить: панель тоді складається з кількох окремих Claude.</p></div>
+    <div class="row"><span class="pill good">бажано</span><p><strong>Підписка ChatGPT і програма <a href="https://github.com/openai/codex">Codex</a>.</strong> Тоді в панелі з'являється GPT, друга незалежна «школа». Це найкорисніше доповнення: саме різні компанії дають різні погляди.</p></div>
+    <div class="row"><span class="pill opt">за бажанням</span><p><strong>Gemini.</strong> Через програму <a href="https://antigravity.google/">Antigravity</a> від Google у панель додається третя компанія.</p></div>
+    <div class="row"><span class="pill opt">за бажанням</span><p><strong>Ключ <a href="https://openrouter.ai/">OpenRouter</a>.</strong> Доступ до багатьох інших моделей з оплатою за кожен запит, без окремих підписок.</p></div>
+  </div>
+  <p class="note">Сам плагін безкоштовний і відкритий. Ви платите лише за підписки, які вже маєте, а плагін використовує їхні ліміти.</p>
+</section>
+
+<section id="os">
+  <span class="num">04</span>
+  <h2>Для яких комп'ютерів</h2>
+  <div class="os">
+    <div class="yes"><b>macOS</b><span>працює</span><p>Нічого додаткового ставити не треба.</p></div>
+    <div class="yes"><b>Linux</b><span>працює</span><p>Потрібні python3 і perl, зазвичай вони вже є.</p></div>
+    <div class="nope"><b>Windows</b><span>не підтримується</span><p>На Windows плагін не перевіряли, частина його програм там не запуститься.</p></div>
+  </div>
+</section>
+
+<section class="install" id="install">
+  <span class="num">05</span>
+  <h2>Як встановити</h2>
+  <p>Команди вводити не доведеться. Скопіюйте текст нижче й надішліть його своєму Claude: він усе зробить сам і скаже, що робити далі.</p>
+  <div class="prompt"><span id="prompt">Встанови мені плагін ThinkTank. Виконай по черзі дві команди: `claude plugin marketplace add tony8stark/thinktank`, а потім `claude plugin install thinktank@thinktank`. Якщо команди claude немає, запусти ті самі команди через "$CLAUDE_CODE_EXECPATH". Після цього перевір, чи є на цьому комп'ютері програми codex і agy, і поясни мені простими словами: що вже працює, чого бракує і що мені зробити, щоб у панелі були ще GPT і Gemini. Нічого більше не встановлюй без мого дозволу. Наприкінці скажи, що треба перезапустити Claude Code.</span><button class="copy" id="copy" type="button">Скопіювати</button></div>
+  <ol class="steps">
+    <li>Відкрийте програму Claude, вкладку Code, і почніть нову розмову.</li>
+    <li>Вставте скопійований текст і надішліть.</li>
+    <li>Claude попросить дозволу виконати команди: погодьтесь.</li>
+    <li>Закрийте програму Claude і відкрийте знову. Готово.</li>
+  </ol>
+</section>
+
+<section id="use" style="border-top:0;padding-top:0">
+  <span class="num">06</span>
+  <h2>Як користуватись</h2>
+  <p>Пишіть звичайними словами. Плагін сам зрозуміє, коли потрібна панель, а коли перевірка фактів.</p>
+  <ul class="say">
+    <li>Перевір факти в цій статті перед публікацією</li>
+    <li>Ми обираємо між двома підрядниками, ось умови обох. Кого обрати?</li>
+    <li>Трафік за місяць упав на 20 %. Це справжнє падіння чи випадковість?</li>
+    <li>Зроби рев'ю цих змін у коді</li>
+  </ul>
+  <p>Якщо Claude відповів сам, а ви хотіли панель, напишіть: <kbd>запусти thinktank</kbd>. Якщо панель зараз не потрібна: <kbd>thinktank off</kbd>.</p>
+</section>
+
+<section id="know">
+  <span class="num">07</span>
+  <h2>Що варто знати наперед</h2>
+  <div class="know">
+    <div><h3>Куди потрапляє ваш текст</h3><p>Завдання отримує кожна модель у панелі, тобто компанії, які ними володіють: Anthropic, OpenAI, Google. Не давайте плагіну матеріали, якими ви не маєте права ділитися з цими компаніями.</p></div>
+    <div><h3>Скільки це триває</h3><p>Панель відповідає за кілька хвилин, перевірка фактів у довгій статті триває довше. Claude пише, що саме зараз робить.</p></div>
+    <div><h3>Як оновити</h3><p>Коли виходить нова версія, у кінці звіту з'являється один рядок про це. Напишіть у відповідь «онови thinktank», і Claude оновить плагін сам.</p></div>
+    <div><h3>Рядок-нагадування</h3><p>Плагін додає до кожного вашого повідомлення один короткий службовий рядок, щоб Claude не забував про панель. Вимкнути: «вимкни нагадування thinktank».</p></div>
+    <div><h3>Це не гарантія</h3><p>Кілька моделей помиляються рідше за одну, але теж помиляються. У важливих рішеннях останнє слово за вами.</p></div>
+  </div>
+</section>
+
+<footer>
+  <span>ThinkTank, ліцензія MIT</span>
+  <a href="https://github.com/tony8stark/thinktank">Код на GitHub</a>
+  <a href="https://github.com/tony8stark/thinktank/releases">Версії</a>
+</footer>
+</div>
+<script>
+document.getElementById('copy').addEventListener('click',function(){
+  var b=this,t=document.getElementById('prompt').textContent;
+  function done(){b.textContent='Скопійовано';setTimeout(function(){b.textContent='Скопіювати'},2000)}
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(done,fallback)}else{fallback()}
+  function fallback(){var r=document.createRange();r.selectNodeContents(document.getElementById('prompt'));var s=getSelection();s.removeAllRanges();s.addRange(r);try{document.execCommand('copy');done()}catch(e){b.textContent='Виділено, натисніть Ctrl+C'}}
+});
+</script>
+</body>
+</html>
