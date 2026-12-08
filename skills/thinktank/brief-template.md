@@ -10,7 +10,7 @@ Answer directly from your own reasoning and from the text below. Do NOT use any 
 <diff / code / tables. For every table: how it was produced (script, query, filter, date range).>
 
 # Output contract
-Return ONLY a list of findings in this shape, most severe first, nothing else:
+Return ONLY a list of findings in this shape, most severe first, and after it the `not_assessed` block described at the end if it applies. Nothing else:
 
 - title: <one line>
   evidence: <quote or number from the material above; "none" if you have none>
@@ -20,3 +20,10 @@ Return ONLY a list of findings in this shape, most severe first, nothing else:
   fix: <one or two sentences, if applicable>
 
 A finding without evidence from the material must be marked confidence: low. If you believe something is fine, do not list it, and do not add a line saying that everything else is correct: silence is the only way to say that.
+
+After the findings, add one last block only if it applies:
+
+not_assessed:
+- <a question above, or a part of the material, that you could not judge, and why: something missing from the material (a file, a definition, a number, the code a call leads to), or a limit of your own>
+
+Leave the block out when you could judge everything. Never guess to avoid listing something here: an honest gap is worth more than a low-confidence finding.

@@ -120,10 +120,10 @@ with_timeout(){ # <sec> cmd...: record the group before allowing the child to la
     alarm $t; waitpid $pid, 0; my $rc = $?; unlink $ENV{THINKTANK_PGID};
     exit($rc & 127 ? 128 + ($rc & 127) : $rc >> 8)' "$@"; }
 
-write_meta(){ # head channel model status latency ptok ctok rtok cost resolved-model [requested-head requested-model answered-by fallback-reason attempts]
+write_meta(){ # head channel model status latency ptok ctok rtok cost resolved-model failure [requested-head requested-model answered-by fallback-reason attempts]
   python3 - "$RUN/out/$1.meta.json" "$@" <<'PY'
 import sys, json, os
-m, head, ch, model, status, lat, p, c, r, cost = sys.argv[1:11]
+m, head, ch, model, status, lat, p, c, r, cost, resolved, failure = sys.argv[1:13]
 out = os.path.join(os.path.dirname(m), head + ".md")
 def num(x, f=int):
     try: return f(x)
@@ -131,9 +131,10 @@ def num(x, f=int):
 data = {"head": head, "channel": ch, "model": model, "status": status, "latency_s": int(lat),
   "prompt_tok": num(p), "completion_tok": num(c), "reasoning_tok": num(r), "cost_usd": num(cost, float),
   "chars": os.path.getsize(out) if os.path.exists(out) else 0}
-if ch == "openrouter": data["resolved_model"] = sys.argv[11] if len(sys.argv) > 11 and sys.argv[11] else None
-if len(sys.argv) > 12:
-    requested_head, requested_model, answered_by, reason, attempts = sys.argv[12:17]
+if ch == "openrouter": data["resolved_model"] = resolved or None
+if status == "error": data["failure"] = failure
+if len(sys.argv) > 13:
+    requested_head, requested_model, answered_by, reason, attempts = sys.argv[13:18]
     data.update(requested_head=requested_head, requested_model=requested_model,
                 fallback_reason=reason, attempts=int(attempts))
     if status == "ok": data["answered_by"] = answered_by
@@ -171,54 +172,77 @@ except (OSError, ValueError, AttributeError): done = False
 sys.exit(0 if done else 1)
 PYDONE
   then echo "skip $head"; return 0; fi
-  rm -f "$OUT" "$LOG" "$RUN/log/$head".attempt*.log
+  local REFUSAL="$RUN/log/$head.refusal.md"
+  rm -f "$OUT" "$LOG" "$REFUSAL" "$RUN/log/$head".attempt*.log
   mkdir -p "$SCR"
-  local start status p c r cost rc reason tokens budget line remaining="$chain"
+  local start status p c r cost rc reason tokens budget line answer check log_reason remaining="$chain"
   local args
   start=$(date +%s)
   export THINKTANK_PGID="$SCR/pgid"
   while read -r line <&3; do   # fd 3: a head that reads stdin must not eat the rest of the chain
     read -r candidate ch model eff <<< "$line"
-    attempts=$((attempts + 1)); status=ok; p=""; c=""; r=""; cost=""; reason=""
+    attempts=$((attempts + 1)); p=""; c=""; r=""; cost=""; reason=""
+    rc=1; answer="$OUT"
     rm -f "$SCR"/pgid*
     : > "$LOG"
-    if ! candidate_offered "$ch" "$model"; then
-      echo "agy model not found in the live catalogue: $model" > "$LOG"; status=error; reason=missing_model
+    if [ "$ch" = agy ] && [ "$AGY_READY" -ne 1 ]; then
+      echo "cannot ensure agy project thinktank: $AGY_MESSAGE" > "$LOG"; reason=other
+    elif ! candidate_offered "$ch" "$model"; then
+      echo "agy model not found in the live catalogue: $model" > "$LOG"; reason=missing_model
     elif [ "$ch" = opencode ] && [ "$BRIEF_BYTES" -gt 100000 ]; then
-      echo "brief too large for argv: $BRIEF_BYTES bytes" > "$LOG"; status=error
+      echo "brief too large for argv: $BRIEF_BYTES bytes" > "$LOG"; reason=too_large
     else
       case "$ch" in
         codex)
-          rm -f "$SCR/answer.md"
+          answer="$SCR/answer.md"
+          rm -f "$answer"
           # notify=[]: skip the user's codex notify hook. The Codex desktop app points it at its Computer Use helper,
           # which sends Apple Events, and macOS then asks to let "claude" control "Codex Computer Use".
           ( cd "$SCR" && with_timeout "$TIMEOUT" codex exec --skip-git-repo-check -s read-only \
-              -m "$model" -c model_reasoning_effort="\"$eff\"" -c 'notify=[]' -o "$SCR/answer.md" - < "$RUN/brief.md" > "$LOG" 2>&1 ) 3<&-
+              -m "$model" -c model_reasoning_effort="\"$eff\"" -c 'notify=[]' -o "$answer" - < "$RUN/brief.md" > "$LOG" 2>&1 ) 3<&-
           rc=$?
-          if [ $rc -eq 0 ] && [ -s "$SCR/answer.md" ]; then cp "$SCR/answer.md" "$OUT"; else status=error; fi
           read -r p c r <<< "$(codex_tokens "$LOG")" ;;
         agy|openrouter|opencode|local|command)
-          if [ "$ch" = agy ] && [ "$AGY_READY" -ne 1 ]; then
-            echo "cannot ensure agy project thinktank: $AGY_MESSAGE" > "$LOG"; status=error
-          else
-            budget="$TIMEOUT"
-            args=(call "$candidate" "$RUN/brief.md" "$OUT" "$LOG" --timeout "$TIMEOUT" --cwd "$SCR")
-            case "$ch" in
-              agy) budget=$((TIMEOUT + 60)); args+=(--agy-project thinktank) ;;
-              local) budget=$((TIMEOUT * 4 + 60)); args+=(--queue-timeout "$((TIMEOUT * 3))") ;;
-            esac
-            tokens=$(with_timeout "$budget" python3 "$HEADS_PY" "${args[@]}" 3<&-)
-            rc=$?
-            read -r p c r cost <<< "$tokens"
-            if [ "$rc" -ne 0 ] || [ ! -s "$OUT" ]; then status=error; fi
-          fi ;;
-        *) echo "unknown channel '$ch'" > "$LOG"; status=error ;;
+          budget="$TIMEOUT"
+          args=(call "$candidate" "$RUN/brief.md" "$OUT" "$LOG" --timeout "$TIMEOUT" --cwd "$SCR")
+          case "$ch" in
+            agy) budget=$((TIMEOUT + 60)); args+=(--agy-project thinktank) ;;
+            local) budget=$((TIMEOUT * 4 + 60)); args+=(--queue-timeout "$((TIMEOUT * 3))") ;;
+          esac
+          tokens=$(with_timeout "$budget" python3 "$HEADS_PY" "${args[@]}" 3<&-)
+          rc=$?
+          read -r p c r cost <<< "$tokens" ;;
+        *) echo "unknown channel '$ch'" > "$LOG" ;;
       esac
+      if [ "$rc" -eq 142 ]; then
+        reason=timeout
+      elif [ "$rc" -eq 0 ]; then
+        check=empty
+        if [ -f "$answer" ]; then
+          check=$(python3 "$HEADS_PY" answer-check "$answer") || check=other
+        fi
+        case "$check" in
+          ok)
+            if [ "$answer" = "$OUT" ] || cp "$answer" "$OUT"; then status=ok; break; fi
+            reason=other ;;
+          refusal)
+            mv "$answer" "$REFUSAL" || rm -f "$answer"
+            reason=refusal ;;
+          empty) reason=empty ;;
+          *) reason=other ;;
+        esac
+      fi
+      if [ "$reason" != refusal ]; then
+        log_reason=$(python3 "$HEADS_PY" failure-class "$LOG") || log_reason=other
+        case "$log_reason" in
+          quota|missing_model) reason="$log_reason" ;;
+          *) reason="${reason:-$log_reason}" ;;
+        esac
+      fi
     fi
-    [ "$status" != ok ] || break
+    status=error
     rm -f "$OUT"
     [[ "$remaining" == *$'\n'* ]] || break
-    [ -n "$reason" ] || reason=$(python3 "$HEADS_PY" failure-class "$LOG")
     case "$reason" in quota|missing_model) ;; *) break ;; esac
     [ -n "$first_reason" ] || first_reason="$reason"
     mv "$LOG" "$RUN/log/$head.attempt$attempts.log"
@@ -228,11 +252,12 @@ PYDONE
   local lat=$(( $(date +%s) - start )) resolved="" suffix=""
   [ "$ch" != openrouter ] || [ "$status" != ok ] || resolved=$(python3 "$HEADS_PY" resolved-model "$LOG")
   if [ "$attempts" -gt 1 ]; then
-    write_meta "$head" "$ch" "$model" "$status" "$lat" "$p" "$c" "$r" "$cost" "$resolved" "$name" "$requested_model" "$candidate" "$first_reason" "$attempts"
+    write_meta "$head" "$ch" "$model" "$status" "$lat" "$p" "$c" "$r" "$cost" "$resolved" "$reason" "$name" "$requested_model" "$candidate" "$first_reason" "$attempts"
     [ "$status" != ok ] || suffix=" (fallback: $candidate, $first_reason)"
   else
-    write_meta "$head" "$ch" "$model" "$status" "$lat" "$p" "$c" "$r" "$cost" "$resolved"
+    write_meta "$head" "$ch" "$model" "$status" "$lat" "$p" "$c" "$r" "$cost" "$resolved" "$reason"
   fi
+  [ "$status" != error ] || suffix=" ($reason)"
   echo "$status $head ${lat}s$suffix"
 }
 

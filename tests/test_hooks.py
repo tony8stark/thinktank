@@ -1,0 +1,60 @@
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+import pytest
+
+
+ROOT = Path(__file__).resolve().parent.parent
+HOOK = ROOT / "hooks/thinktank-check.sh"
+REMINDER = (
+    "thinktank-check: code review / audit / brainstorm / architecture / conclusion from data -> "
+    "run /thinktank:thinktank (unless the user said off this session). Text with factual claims "
+    "(tax, legal, forms, deadlines, prices, entry rules) going to publication or a final review -> "
+    "/thinktank:factcheck. Single answer / code edit / prose / translation / mechanical step -> do not.\n"
+)
+
+
+def test_registered_hook_is_executable():
+    config = json.loads((ROOT / "hooks/hooks.json").read_text())
+    hook, = config["hooks"]["UserPromptSubmit"][0]["hooks"]
+    assert hook == {"type": "command", "command": '"${CLAUDE_PLUGIN_ROOT}/hooks/thinktank-check.sh"'}
+    assert HOOK.is_file() and os.access(HOOK, os.X_OK)
+
+
+@pytest.mark.parametrize("xdg", [None, "", "config dir"])
+def test_reminder_round_trip(tmp_path, xdg):
+    env = {**os.environ, "HOME": str(tmp_path / "home")}
+    env.pop("XDG_CONFIG_HOME", None)
+    if xdg is not None:
+        env["XDG_CONFIG_HOME"] = str(tmp_path / xdg) if xdg else ""
+    switch = tmp_path / "home/.config/thinktank/reminder"   # XDG_CONFIG_HOME is ignored, like the registry path
+
+    def command(*args):
+        return subprocess.run([sys.executable, ROOT / "scripts/heads.py", "reminder", *args],
+                              env=env, capture_output=True, text=True, timeout=5)
+
+    def check_hook(expected):
+        for stdin in (subprocess.DEVNULL, subprocess.PIPE):
+            with subprocess.Popen([HOOK], env=env, stdin=stdin,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as p:
+                try:
+                    assert p.wait(timeout=3) == 0
+                    assert p.stdout.read() == expected and p.stderr.read() == ""
+                finally:
+                    if p.poll() is None:
+                        p.kill()
+
+    check_hook("")
+    for args, expected in [(("status",), "off"), (("off",), "off"), (("on",), "on"),
+                           (("on",), "on"), (("status",), "on"), (("off",), "off"),
+                           (("status",), "off")]:
+        p = command(*args)
+        assert (p.returncode, p.stdout, p.stderr) == (0, f"reminder: {expected}\n", "")
+        assert switch.exists() == (expected == "on")
+        check_hook(REMINDER if expected == "on" else "")
+    for args in [(), ("bad",), ("on", "extra")]:
+        p = command(*args)
+        assert p.returncode == 2 and not p.stdout and "usage:" in p.stderr

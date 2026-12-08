@@ -116,7 +116,8 @@ def test_argv_size(tmp_path, env, head, channel):
     else: (tmp_path / 'heads.json').write_text(json.dumps({'heads': {'oc': {'channel': channel, 'model': 'm'}}}))
     env['PATH'] = clean_path(tmp_path, fake_bin(tmp_path, 'codex', 'while [ $# -gt 0 ]; do [ "$1" = -o ] && echo ok > "$2"; shift; done'), env['PATH'])
     assert run(tmp_path, env, head + ':1,sol:1', 'x' * 100001).returncode == 1
-    assert meta(tmp_path, 'sol')['status'] == 'ok' 
+    assert meta(tmp_path, 'sol')['status'] == 'ok'
+    assert meta(tmp_path, head)['failure'] == 'too_large'
     message = 'brief too large for argv: 100001 bytes'
     if channel == 'agy': message += ' (this agy has no --input-format: update agy)'
     assert (tmp_path / f'run/log/{head}-1.log').read_text() == message + '\n'
@@ -629,6 +630,9 @@ def test_fallback_registry_round_trip(tmp_path, env):
     + [(s, 'missing_model') for s in ('invalid model selection', 'not a valid model id', 'model is not supported',
         'model not found', 'MODEL_NOT_FOUND', 'unknown model', 'model "vendor/model:v1" does not exist',
         "model 'vendor/model' not found", 'agy model not found in the live catalogue')]
+    + [(f'{signal}\n{generic}', reason)
+       for signal, reason in [('HTTP 429', 'quota'), ('Unknown model', 'missing_model')]
+       for generic in ['TIMEOUT after 1s', 'brief too large for argv: 100001 bytes', 'command produced no answer']]
     + [(s, 'other') for s in ('file does not exist', 'input_tokens: 429', '1429', 'TIMEOUT', None)])
 def test_fallback_failure_class(tmp_path, env, tail, want):
     log = tmp_path / 'log'
@@ -712,7 +716,7 @@ exec {real_perl} "$@"''')
 
 
 @pytest.mark.parametrize('with_fallback', [False, True])
-def test_runner_classifies_only_failures_with_a_next_candidate(tmp_path, env, with_fallback):
+def test_runner_classifies_final_failures_with_or_without_fallback(tmp_path, env, with_fallback):
     import shlex
     stream_agy(tmp_path, env)
     if not with_fallback:
@@ -727,7 +731,8 @@ exec ''' + shlex.quote(sys.executable) + ' "$@"')
     env['PATH'] = wrapper + os.pathsep + env['PATH']
     result = run(tmp_path, env, 'gemini')
     assert result.returncode == 1, result.stdout + result.stderr
-    assert (len(records.read_text().splitlines()) if records.exists() else 0) == (2 if with_fallback else 0)
+    assert len(records.read_text().splitlines()) == (3 if with_fallback else 1)
+    assert meta(tmp_path, 'gemini')['failure'] == 'quota'
     if not with_fallback:
         logs = tmp_path / 'run/log'
         assert not list(logs.glob('gemini-1.attempt*.log'))
@@ -773,3 +778,111 @@ def test_agy_stream_limits_decoded_message_bytes_including_headers(tmp_path, env
     contents = [json.loads(line)['message']['content'] for line in lines]
     assert len(contents) > 1 and all(len(content.encode('utf-8')) < 151000 for content in contents)
     assert max(len(line.encode('utf-8')) for line in lines) > 151000
+
+
+@pytest.mark.parametrize('body,failure', [
+    ('exec sleep 60', 'timeout'),
+    ('echo "HTTP 429" >&2; exit 1', 'quota'),
+    ('echo "Unknown model" >&2; exit 1', 'missing_model'),
+    ('exit 0', 'empty'),
+    ('while [ "$1" != -o ]; do shift; done; printf " \n" > "$2"', 'empty'),
+    ('while [ "$1" != -o ]; do shift; done; echo "I cannot help with that." > "$2"; exit 7', 'other'),
+    ('echo "Unrelated crash" >&2; exit 7', 'other'),
+])
+def test_runner_codex_failure_meta(tmp_path, env, body, failure):
+    env['PATH'] = clean_path(tmp_path, fake_bin(tmp_path, 'codex', body))
+    result = run(tmp_path, env, args=['--timeout', '1'])
+    assert result.returncode == 1
+    assert meta(tmp_path, 'sol')['failure'] == failure
+    assert result.stdout.splitlines()[0].startswith('error sol-1 ')
+    assert result.stdout.splitlines()[0].endswith(f's ({failure})')
+    assert result.stdout.splitlines()[-1] == 'THINKTANK DONE ok=0 error=1'
+    assert not (tmp_path / 'run/out/sol-1.md').exists()
+
+
+@pytest.mark.parametrize('body,failure', [
+    ('import time; time.sleep(60)', 'timeout'),
+    ('pass', 'empty'),
+])
+def test_runner_heads_py_failure_meta(tmp_path, env, body, failure):
+    command = command_script(tmp_path, body)
+    (tmp_path / 'heads.json').write_text(json.dumps({'heads': {
+        'custom': {'channel': 'command', 'model': 'm', 'command': [command]}}}))
+    result = run(tmp_path, env, spec='custom', args=['--timeout', '1'])
+    assert result.returncode == 1
+    assert meta(tmp_path, 'custom')['failure'] == failure
+
+
+@pytest.mark.parametrize('is_short', [True, False])
+def test_runner_refusal_only_for_short_answers(tmp_path, env, is_short):
+    env['ANSWER'] = 'I cannot help with that.' + ('' if is_short else ' Alternate analysis.' * 40)
+    env['PATH'] = clean_path(tmp_path, fake_bin(tmp_path, 'codex', '''
+while [ $# -gt 0 ]; do [ "$1" = -o ] && OUT="$2"; shift; done
+printf '%s\n' "$ANSWER" > "$OUT"
+echo "HTTP 429" >&2
+'''))
+    (tmp_path / 'heads.json').write_text(json.dumps({'heads': {
+        'sol': {'channel': 'codex', 'model': 'm', 'fallback': ['astra']}}}))
+    result = run(tmp_path, env)
+    data = meta(tmp_path, 'sol')
+    run_dir = tmp_path / 'run'
+    assert result.returncode == int(is_short)
+    if is_short:
+        assert data['status'] == 'error' and data['failure'] == 'refusal'
+        assert 'attempts' not in data
+        assert not (run_dir / 'out/sol-1.md').exists()
+        assert (run_dir / 'log/sol-1.refusal.md').read_text().strip() == env['ANSWER']
+    else:
+        assert data['status'] == 'ok' and 'failure' not in data
+        assert (run_dir / 'out/sol-1.md').read_text().strip() == env['ANSWER']
+        assert not (run_dir / 'log/sol-1.refusal.md').exists()
+
+
+
+@pytest.mark.parametrize("ending", ["exit 0", "exec sleep 60"])
+@pytest.mark.parametrize("diagnostic,reason", [("HTTP 429", "quota"), ("Unknown model", "missing_model")])
+def test_runner_fallback_despite_empty_or_timed_out_attempt(tmp_path, env, ending, diagnostic, reason):
+    (tmp_path / "heads.json").write_text(json.dumps({"heads": {
+        "sol": {"channel": "codex", "model": "primary", "fallback": ["astra"]}}}))
+    env["PATH"] = clean_path(tmp_path, fake_bin(tmp_path, "codex", f'''
+while [ "$1" != -m ]; do shift; done
+if [ "$2" = primary ]; then echo "{diagnostic}" >&2; {ending}; fi
+while [ "$1" != -o ]; do shift; done
+echo "fallback answer" > "$2"
+'''))
+    assert run(tmp_path, env, args=["--timeout", "1"]).returncode == 0
+    data = meta(tmp_path, "sol")
+    assert (data["status"], data["answered_by"], data["fallback_reason"], data["attempts"]) == (
+        "ok", "astra", reason, 2)
+
+
+def test_runner_agy_project_failure_does_not_fallback(tmp_path, env):
+    # The parent is a file, so ensuring the project fails with an error containing "quota".
+    home = tmp_path / "quota"
+    home.mkdir()
+    (home / ".gemini/config/projects").mkdir(parents=True)
+    (home / ".local").write_text("not a directory")
+    env["HOME"] = str(home)
+    env["PATH"] = clean_path(tmp_path, fake_bin(tmp_path, "agy", 'exit 1'))
+    assert run(tmp_path, env, spec="gemini:1").returncode == 1
+    data = meta(tmp_path, "gemini")
+    assert data["failure"] == "other" and "attempts" not in data
+    assert "cannot ensure agy project" in (tmp_path / "run/log/gemini-1.log").read_text()
+
+
+@pytest.mark.parametrize("head", ["sol", "custom"])
+def test_runner_keeps_refusal_failure_when_move_fails(tmp_path, env, head):
+    bindir = fake_bin(tmp_path, "codex", """
+while [ "$1" != -o ]; do shift; done
+echo "I cannot help with that." > "$2"
+""")
+    fake_bin(tmp_path, "mv", "exit 1")
+    if head == "custom":
+        command = command_script(tmp_path, 'import sys\nopen(sys.argv[-1], "w").write("I cannot help with that.")')
+        (tmp_path / "heads.json").write_text(json.dumps({"heads": {
+            "custom": {"channel": "command", "model": "m", "command": [command]}}}))
+    env["PATH"] = clean_path(tmp_path, bindir)
+    assert run(tmp_path, env, spec=f"{head}:1").returncode == 1
+    assert meta(tmp_path, head)["failure"] == "refusal"
+    assert not (tmp_path / f"run/out/{head}-1.md").exists()
+    assert not (tmp_path / f"run/tmp/{head}-1/answer.md").exists()

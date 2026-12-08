@@ -45,8 +45,9 @@ def test_domain_and_nearby_exceptions():
     assert s == 1.0 and any("exempt" in n for n in fc.nearby_exceptions(pg, pos))
 
 
-def _run(tmp, answers, claims):
+def _run(tmp, answers, claims, monkeypatch):
     run = str(tmp)
+    monkeypatch.setattr(fc, "LEDGER", str(tmp / "ledger.jsonl"))
     os.makedirs(os.path.join(run, "out"))
     open(os.path.join(run, "source.md"), "w").write("[¶1] The fee is €7. It is required since 2025.\n\n")
     open(os.path.join(run, "context.md"), "w").write("Checked as of: 2026-09-23.\n")
@@ -60,21 +61,23 @@ def _run(tmp, answers, claims):
     return json.load(open(os.path.join(run, "merged.json")))
 
 
-def test_collect_unbacked_votes_do_not_count(tmp_path):
+def test_collect_unbacked_votes_do_not_count(tmp_path, monkeypatch):
     claims = [{"id": "C1", "para": "¶1", "stakes": "money", "span": "The fee is €7.", "claim": "The fee is EUR 7."}]
     ev = [{"url": "https://example.gov/x", "quote": "The fee is EUR 20.", "kind": "official"}]
     m = _run(tmp_path, {"astra-1": {"claims": [{"id": "C1", "verdict": "contradicted", "correct": "EUR 20", "evidence": ev}]},
                         "sol-1": {"claims": [{"id": "C1", "verdict": "supported", "evidence": ev}]}},
-             claims)
+             claims, monkeypatch)
     row = m["rows"][0]
     # --no-fetch: nothing is verified, so no verdict is backed and the claim is unresolved and under review
     assert row["backed"] == {} and "UNRESOLVED" in row["flags"] and row["review"]
     assert m["stats"]["astra-1"]["checked"] == 1
+    assert m["stats"]["astra-1"]["quotes_unchecked"] == 1
+    assert m["quote_counts"]["unchecked"] == m["quotes_total"] == 2
 
 
-def test_collect_missing_claim_is_not_checked(tmp_path):
+def test_collect_missing_claim_is_not_checked(tmp_path, monkeypatch):
     claims = [{"id": "C1", "span": "The fee is €7.", "claim": "x"}, {"id": "C2", "span": "It is required since 2025.", "claim": "y"}]
-    m = _run(tmp_path, {"astra-1": {"claims": [{"id": "C1", "verdict": "supported", "evidence": []}]}}, claims)
+    m = _run(tmp_path, {"astra-1": {"claims": [{"id": "C1", "verdict": "supported", "evidence": []}]}}, claims, monkeypatch)
     c2 = [r for r in m["rows"] if r["id"] == "C2"][0]
     assert c2["verdicts"]["astra-1"] == "not_checked" and "NOT_CHECKED" in c2["flags"]
 

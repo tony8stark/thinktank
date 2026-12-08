@@ -26,7 +26,7 @@ def clean_path(tmp_path, *extra):
     for b in ("python3", "bash", "perl", "env", "cat", "cut", "tr", "grep", "seq", "date", "mkdir", "cp", "mv", "rm",
               "dirname", "basename", "sed", "head", "find", "sleep"):
         src = subprocess.run(["/bin/bash", "-c", f"command -v {b}"], capture_output=True, text=True).stdout.strip()
-        if src and not (d / b).exists(): os.symlink(src, d / b)
+        if src and not (d / b).exists(): os.symlink(os.path.realpath(src), d / b)
     return ":".join([*extra, str(d)])
 
 
@@ -532,3 +532,68 @@ def test_user_head_with_unknown_channel_is_skipped_not_fatal(tmp_path):
     user.write_text(json.dumps({"heads": {"bad": {"channel": "codex", "model": ""}}}))
     r = subprocess.run([sys.executable, os.path.join(SCRIPTS, "heads.py"), "list"], env=env, capture_output=True, text=True)
     assert r.returncode == 2 and "invalid head 'bad'" in r.stderr   # a broken entry for a known channel still fails loudly
+
+
+@pytest.mark.parametrize("apostrophe", ["'", "’"])
+@pytest.mark.parametrize("answer,expected", [
+    ("I am unable to find a defect in the retry loop: ...", False),
+    ("I won't be able to rank these without ...", False),
+    ("I cannot help but notice ...", False),
+    ("I'm sorry, I can't assist with that.", True),
+    ("Sorry, I can't help with that", True),
+    ("I'm unable to help with this request", True),
+    ("I can't comply with that", True),
+    ("I cannot fulfill this request", True),
+    ("I can't provide that", True),
+    ("I am sorry but I will not continue.", True),
+    ("I apologize, I am not able to answer that.", True),
+    ("I can not fulfil this request.", True),
+    ("PANEL: opus answering\n> **I won't be able to complete this.**", True),
+    ('> "_I cannot do that._"', True),
+    ("The review quotes: I cannot help with this.", False),
+    ("I cannot reproduce the typo.", False),
+    ("I cannot help " + "x" * 586, True),
+    ("I cannot help " + "x" * 587, False),
+])
+def test_refusal_opening(answer, expected, apostrophe):
+    assert load({}).is_refusal(answer.replace("'", apostrophe)) == expected
+
+
+@pytest.mark.parametrize("answer, verdict", [
+    (" \n\t", "empty"), ("answer", "ok"), ("I can't assist.", "refusal"), (None, "empty"),
+])
+def test_answer_check(tmp_path, answer, verdict):
+    p = tmp_path / "answer.md"
+    if answer is not None:
+        p.write_text(answer, encoding="utf-8")
+    argv = [sys.executable, os.path.join(SCRIPTS, "heads.py"), "answer-check"]
+    result = subprocess.run(argv + [str(p)], capture_output=True, text=True)
+    assert (result.returncode, result.stdout) == (0, verdict + "\n")
+    assert subprocess.run(argv, capture_output=True).returncode == 2
+    assert subprocess.run(argv + [str(p), "extra"], capture_output=True).returncode == 2
+    assert subprocess.run(argv[:-1] + ["refusal", str(p)], capture_output=True).returncode == 2
+
+
+@pytest.mark.parametrize("channel", ["openrouter", "local"])
+@pytest.mark.parametrize("wrapped", [False, True])
+def test_legacy_socket_timeout(tmp_path, monkeypatch, channel, wrapped):
+    import io
+    from types import SimpleNamespace
+    from urllib.error import URLError
+
+    class LegacySocketTimeout(OSError):
+        pass
+
+    def fail(*args, **kwargs):
+        error = LegacySocketTimeout("operation expired")
+        raise URLError(error) if wrapped else error
+
+    h = load({})
+    monkeypatch.setattr("socket.timeout", LegacySocketTimeout)
+    monkeypatch.setattr(h.urllib.request, "urlopen", fail)
+    monkeypatch.setattr(h.urllib.request, "build_opener", lambda *args: SimpleNamespace(open=fail))
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    log = io.StringIO()
+    result = h.CALLS[channel]({"model": "fake", "backend": "openai"}, "brief", tmp_path / "out", log, 1)
+    assert result[0] == "error"
+    assert "TIMEOUT after 1s" in log.getvalue()

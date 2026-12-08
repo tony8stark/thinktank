@@ -46,3 +46,203 @@ def test_factcheck_state_follows_claude_config_dir(tmp_path):
                        env={**clean, "CLAUDE_CONFIG_DIR": str(tmp_path), "THINKTANK_HEADS": str(tmp_path / "none.json")})
     assert r.returncode == 0, r.stderr
     assert r.stdout.split() == [str(tmp_path / "thinktank/factcheck-ledger.jsonl"), str(tmp_path / "thinktank/factcheck-agy")]
+
+
+def ledger_cli(tmp_path, *args, **env):
+    clean = {**os.environ, "HOME": str(tmp_path), "XDG_CONFIG_HOME": "", "CLAUDE_CONFIG_DIR": "",
+             "THINKTANK_HEADS": str(tmp_path / "heads.json"), "THINKTANK_LEDGER": str(tmp_path / "ledger.jsonl")}
+    return subprocess.run([sys.executable, HERE / "scripts/ledger.py", *args], env={**clean, **env},
+                          capture_output=True, text=True)
+
+
+def test_summary_mixed_run(tmp_path):
+    run = tmp_path / "run"
+    out = run / "out"
+    out.mkdir(parents=True)
+    sol = dict(head="sol-1", channel="codex", model="fallback", status="ok", latency_s=41,
+               answered_by="custom-head", prompt_tok=120, completion_tok=50, reasoning_tok=7)
+    agy = dict(head="gemini-1", channel="agy", model="gemini-4-neon-high", status="error",
+               failure="quota", latency_s=9)
+    for h in (sol, agy):
+        (out / (h["head"] + ".meta.json")).write_text(json.dumps(h))
+    (out / "opus-1.md").write_text("answer")
+    (tmp_path / "heads.json").write_text(json.dumps({"heads": {
+        "custom-head": dict(channel="codex", model="fallback", family="custom")}}))
+    result = ledger_cli(tmp_path, run, "--topic", "panel", "--agreed", "2",
+                        "--hits", "sol-1=7,gemini-1=bad,opus-1=6,ghost-1=2",
+                        "--solo-confirmed", "opus-1=1,sol-1=0", "--agent-tokens", "opus-1=321")
+    assert result.returncode == 0, result.stderr
+    assert result.stderr.splitlines() == [
+        "warning: skipping invalid --hits value 'gemini-1=bad'",
+        "warning: skipping --hits for unknown head 'ghost-1'",
+    ]
+    assert result.stdout.splitlines() == [
+        "Cost: agy: 0/1 heads, 0 in / 0 out (0 reasoning), max latency 9s; "
+        "agent: 1/1 heads, 321 total tokens (Agent tool count); "
+        "codex: 1/1 heads, 120 in / 50 out (7 reasoning), max latency 41s",
+        "Degraded panel: 2 live heads (minimum 3)",
+    ]
+    summary = json.loads((run / "summary.json").read_text())
+    line = json.loads((tmp_path / "ledger.jsonl").read_text())
+    assert summary == dict(
+        run=str(run), topic="panel", ts=line["ts"], ok=2, error=1, families_ok=["anthropic", "custom"],
+        below_minimum=True, single_family=False, agreed=2, likely=0, single=0, single_confirmed=0,
+        heads=[
+            dict(head="gemini-1", channel="agy", model="gemini-4-neon-high", family="google",
+                 status="error", failure="quota", answered_by=None, latency_s=9),
+            dict(head="opus-1", channel="agent", model="opus", family="anthropic",
+                 status="ok", failure=None, answered_by=None, latency_s=None),
+            dict(head="sol-1", channel="codex", model="fallback", family="custom",
+                 status="ok", failure=None, answered_by="custom-head", latency_s=41),
+        ],
+        by_head={
+            "gemini-1": dict(model="gemini-4-neon-high", status="error", hits=None, solo_confirmed=None, answered_by=None),
+            "opus-1": dict(model="opus", status="ok", hits=6, solo_confirmed=1, answered_by=None),
+            "sol-1": dict(model="fallback", status="ok", hits=7, solo_confirmed=0, answered_by="custom-head"),
+        })
+    for key in ("ok", "error", "families_ok", "by_head"):
+        assert line[key] == summary[key]
+
+
+def test_summary_single_family_and_registry_failure(tmp_path):
+    run = tmp_path / "run"
+    out = run / "out"
+    out.mkdir(parents=True)
+    for head in ("fable-1", "opus-1", "sonnet-1", "unknown-1"):
+        (out / f"{head}.md").write_text("answer")
+    result = ledger_cli(tmp_path, run)
+    assert result.returncode == 0 and len(result.stdout.splitlines()) == 1
+    summary = json.loads((run / "summary.json").read_text())
+    assert summary["families_ok"] == ["anthropic"]
+    assert summary["single_family"] is None and not summary["below_minimum"]
+    assert summary["heads"][-1]["family"] is None
+    (tmp_path / "heads.json").write_text("{")
+    result = ledger_cli(tmp_path, run)
+    assert result.returncode == 0 and "warning:" in result.stderr and "registry" in result.stderr
+    summary = json.loads((run / "summary.json").read_text())
+    assert summary["families_ok"] == ["anthropic"] and summary["single_family"] is None
+    assert [h["family"] for h in summary["heads"]] == ["anthropic"] * 3 + [None]
+    assert not list(run.glob(".summary.*"))
+
+
+def test_stats_mixed_ledger(tmp_path):
+    old = dict(ts="2026-10-01T00:01:00", heads=["sol-1", "or-gpt-1", "unknown"], agreed=1)
+    new = dict(ts="2026-10-02T00:01:00", heads=["sol-1", "sol-2", "opus-1"], ok=2, error=1,
+               likely=2, single=3, single_confirmed=1, by_head={
+                   "sol-1": dict(status="ok", hits=4, solo_confirmed=1),
+                   "sol-2": dict(status="error", hits=0, solo_confirmed=None),
+                   "opus-1": dict(status="ok", hits=None, solo_confirmed=None)})
+    newer = dict(ts="2026-10-03T00:01:00", heads=["sol-1", "opus-1"], ok=2, error=0, agreed=3,
+                 by_head={"sol-1": dict(status="ok"), "opus-1": dict(status="ok", hits=3, solo_confirmed=2)})
+    (tmp_path / "ledger.jsonl").write_text("\n".join(map(json.dumps, [old, new])) + "\n{\n"
+                                           + json.dumps(newer) + "\n")
+    p = ledger_cli(tmp_path, "--stats")
+    assert p.returncode == 0, p.stderr
+    assert p.stdout.splitlines()[0] == "per requested head (a fallback answer counts for the head that was asked)"
+    rows = [line.split() for line in p.stdout.splitlines()]
+    assert rows[2:6] == [
+        ["sol", "3", "4", "2/3", "2", "2.00", "1"],
+        ["opus", "2", "2", "2/2", "1", "3.00", "2"],
+        ["or-gpt", "1", "1", "n/a", "0", "n/a", "0"],
+        ["unknown", "1", "1", "n/a", "0", "n/a", "0"],
+    ]
+    assert p.stdout.splitlines()[-2:] == [
+        "Totals: runs=3 below_minimum=2 of 2 runs that record it agreed=4 likely=2 single=3 single_confirmed=1",
+        "skipped 1 unreadable lines",
+    ]
+    p = ledger_cli(tmp_path, "--stats", "--since", "2026-10-02", "--last", "1")
+    assert p.returncode == 0 and "or-gpt" not in p.stdout
+    assert "Totals: runs=1 below_minimum=1 of 1 runs that record it agreed=3 likely=0 single=0 single_confirmed=0" in p.stdout
+    p = ledger_cli(tmp_path, "--stats", "--since", "2026-10-02")
+    assert p.returncode == 0 and "Totals: runs=2 below_minimum=2 of 2 runs that record it agreed=3" in p.stdout
+
+
+def test_stats_empty_and_missing_ledger(tmp_path):
+    for _ in range(2):
+        p = ledger_cli(tmp_path, "--stats")
+        assert (p.returncode, p.stdout, p.stderr) == (0, "no ledger lines\n", "")
+        (tmp_path / "ledger.jsonl").touch()
+
+
+
+def test_record_legacy_arguments(tmp_path):
+    run = tmp_path / "run"
+    result = ledger_cli(tmp_path, run, "extra", "--unknown", "value", "--topic", "--agreed", "bad",
+                        "--likely", "-2", "--single", "3", "--single", "4", "--single-confirmed", "")
+    assert result.returncode == 0, result.stderr
+    assert "warning:" in result.stderr and "--unknown" in result.stderr and "--agreed" in result.stderr
+    assert "warning: invalid --single-confirmed value ''; using 0" in result.stderr
+    entry = json.loads((tmp_path / "ledger.jsonl").read_text())
+    assert (entry["topic"], entry["agreed"], entry["likely"], entry["single"], entry["single_confirmed"]) == (
+        "", 0, -2, 3, 0)
+    result = ledger_cli(tmp_path, run, "--topic", "-internal", "--agent-tokens", "opus-1=-5")
+    assert result.returncode == 0, result.stderr
+    assert json.loads((run / "summary.json").read_text())["topic"] == "-internal"
+    assert json.loads((run / "out/opus-1.meta.json").read_text())["total_tok"] == -5
+
+
+def test_ledger_line_precedes_summary(tmp_path):
+    run = tmp_path / "run"
+    (run / "summary.json").mkdir(parents=True)
+    result = ledger_cli(tmp_path, run, "--topic", "saved first")
+    assert result.returncode != 0
+    assert json.loads((tmp_path / "ledger.jsonl").read_text())["topic"] == "saved first"
+
+
+def test_agent_meta_empty_refused_missing_and_existing(tmp_path):
+    run = tmp_path / "run"
+    out = run / "out"
+    out.mkdir(parents=True)
+    answers = {"opus-1": "PANEL: opus answering\n \t", "sonnet-1": "PANEL: sonnet answering\n> Sorry, I can't help.",
+               "fable-1": "PANEL: fable answering"}
+    for head, text in answers.items():
+        (out / f"{head}.md").write_text(text)
+    existing = '{"head":"opus-2", "channel":"agent", "status":"ok"}'
+    (out / "opus-2.meta.json").write_text(existing)
+    (out / "opus-2.md").write_text("   ")
+    result = ledger_cli(tmp_path, run, "--agent-tokens", "fable-2=42,opus-2=88")
+    assert result.returncode == 0 and not result.stderr
+    assert (out / "opus-2.meta.json").read_text() == existing
+    for head, failure in {"opus-1": "empty", "sonnet-1": "refusal", "fable-1": "empty", "fable-2": "empty"}.items():
+        meta = json.loads((out / f"{head}.meta.json").read_text())
+        assert (meta["status"], meta["failure"], meta["chars"]) == ("error", failure, len(answers.get(head, "")))
+        if head in answers:
+            assert (out / f"{head}.md").read_text() == answers[head]
+    assert json.loads((out / "fable-2.meta.json").read_text())["total_tok"] == 42
+    summary = json.loads((run / "summary.json").read_text())
+    assert (summary["ok"], summary["error"], summary["single_family"]) == (1, 4, True)
+
+
+def test_failed_fallback_uses_requested_family(tmp_path):
+    run = tmp_path / "run"
+    out = run / "out"
+    out.mkdir(parents=True)
+    (out / "requested-1.meta.json").write_text(json.dumps(
+        dict(head="requested-1", channel="codex", status="error", model="fallback", requested_head="sol",
+             answered_by="gemini", attempts=2, failure="quota")))
+    result = ledger_cli(tmp_path, run)
+    assert result.returncode == 0, result.stderr
+    summary = json.loads((run / "summary.json").read_text())
+    assert summary["single_family"] is False
+    assert (summary["heads"][0]["family"], summary["heads"][0]["answered_by"]) == ("openai", None)
+    assert summary["by_head"]["requested-1"]["answered_by"] is None
+
+
+def test_stats_malformed_lines_and_timestamps(tmp_path):
+    records = [None, [], 42, {}, {"heads": "sol-1"}, {"heads": [None]}, {"heads": [""]},
+               {"ts": "2026-99-99T00:00:00", "heads": ["bad-date-1"], "ok": 1},
+               {"ts": "2026-12-08Tbogus", "heads": ["bad-time-1"]},
+               {"ts": "2026-12-08T00:00:00", "heads": ["sol-1"], "ok": 3,
+                "by_head": {"sol-1": {"status": "ok", "answered_by": "astra"}}}]
+    (tmp_path / "ledger.jsonl").write_text("".join(json.dumps(r) + "\n" for r in records))
+    result = ledger_cli(tmp_path, "--stats")
+    assert result.returncode == 0, result.stderr
+    assert "bad-date" in result.stdout and "bad-time" in result.stdout
+    assert "astra" not in result.stdout
+    assert "Totals: runs=3 below_minimum=1 of 2 runs that record it" in result.stdout
+    assert "skipped 7 unreadable lines" in result.stdout
+    result = ledger_cli(tmp_path, "--stats", "--since", "2026-12-08")
+    assert result.returncode == 0, result.stderr
+    assert "bad-date" not in result.stdout and "bad-time" not in result.stdout
+    assert "Totals: runs=1 below_minimum=0 of 1 runs that record it" in result.stdout
+    assert "skipped 7 unreadable lines" in result.stdout

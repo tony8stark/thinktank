@@ -318,6 +318,8 @@ def test_packet_uses_recorded_facts_and_default_revision(fc, tmp_path, capsys):
     fc.cmd_packet([str(run)])
     out = (run / "handoff.md").read_text()
     assert "Revised text" in out and "0 matched" in out and "2 unchecked" in out
+    label = "unchecked: not fetched, or page not readable here"
+    assert label in out and label in (run / "matrix.md").read_text()
     assert "pages were fetched" not in out and "all money/legal" not in out
     assert "1 claims sent to review, of which 0 money; 0 claims auto-ok" in out
     assert "revised.md" in capsys.readouterr().out
@@ -534,6 +536,65 @@ def test_new_claims_bad_id_dropped_and_all_quotes_counted(fc, tmp_path):
     fc.jdump([dict(id="C1", status="SUPPORTED")], run / "verdicts.json")
     fc.cmd_packet([str(run)])
     assert "2 matched" in (run / "handoff.md").read_text()
+
+
+def test_quote_buckets_reconcile_in_json_matrix_packet_and_ledger(fc, tmp_path, monkeypatch, capsys):
+    run, _ = run_dir(tmp_path, fc, "sol:3")
+    url = "https://example.gov/"
+    fuzzy = "The official fee is seven dollars today for all people who apply in person"
+    shared = item(url=url + "blocked")
+    evidence = [
+        item(url=url + "exact")["evidence"][0],
+        item(url=url + "fuzzy", quote=fuzzy)["evidence"][0],
+        item(url=url + "wrong", quote="A platypus sleeps underwater.")["evidence"][0],
+        shared["evidence"][0],
+    ]
+    new = item(cid="N1", url=url + "unreadable")
+    answer(run, "sol-1", [dict(shared, evidence=evidence)], new_claims=[new])
+    answer(run, "sol-2", [shared])
+    pages = {
+        "exact": ("ok", "The official fee is seven dollars today"),
+        "fuzzy": ("ok", fuzzy.replace("apply in person", "file by mail")),
+        "wrong": ("ok", "The official fee is seven dollars today"),
+        "blocked": ("blocked", ""),
+        "unreadable": ("error", ""),
+    }
+
+    def fetch(page, _cache):
+        status, content = pages[page.rsplit("/", 1)[-1]]
+        return {"status": status}, content
+
+    monkeypatch.setattr(fc, "fetch", fetch)
+    fc.cmd_collect([str(run)])
+    merged = fc.jload(run / "merged.json")
+    assert merged["quote_counts"] == dict(match=1, fuzzy=1, corroborated=2, no_match=1, unchecked=1)
+    stats = merged["stats"]
+    totals = []
+    for h, expected in zip(("sol-1", "sol-2", "sol-3"), ((3, 1, 1, 5), (1, 0, 0, 1), (0, 0, 0, 0))):
+        verified, not_on_page, unchecked, total = (
+            stats[h][field] for field in ("quotes_verified", "quotes_not_on_page", "quotes_unchecked", "quotes")
+        )
+        assert (verified, not_on_page, unchecked, total) == expected
+        assert verified + not_on_page + unchecked == total
+        totals.append(total)
+    assert sum(merged["quote_counts"].values()) == merged["quotes_total"] == sum(totals) == 6
+    assert "quotes: 6 total, 1 match, 1 fuzzy, 2 corroborated" in capsys.readouterr().out
+
+    fc.jdump([dict(id="C1", status="SUPPORTED")], run / "verdicts.json")
+    fc.cmd_packet([str(run)])
+    for name in ("matrix.md", "handoff.md"):
+        report = (run / name).read_text()
+        assert "unchecked: not fetched, or page not readable here" in report
+        assert "| sol-1 | 1/1 | 0 | 0 | 3/5 | 1 | 1 | 1 |" in report
+    assert "Quote comparison: 6 total, 1 matched, 1 fuzzy, 2 corroborated" in report
+
+    events = ("collect", "packet")
+    ledger_lines = (tmp_path / "ledger.jsonl").read_text().splitlines()
+    assert len(events) == len(ledger_lines)
+    for event, line in zip(events, ledger_lines):
+        entry = json.loads(line)
+        assert entry["event"] == event and entry["head_stats"] == stats
+        assert sum(entry["quotes"].values()) == entry["quotes_total"] == 6
 
 
 def test_openrouter_shape_failure_is_job_error(fc, tmp_path, monkeypatch):

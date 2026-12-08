@@ -1,0 +1,1 @@
+{"hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command", "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/thinktank-check.sh\""}]}]}}

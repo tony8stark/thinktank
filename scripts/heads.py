@@ -10,7 +10,9 @@
   resolved-model <log>              last resolved model in a log, or nothing; always exits 0
   model <name>                      "channel model effort" for one head (exit 1 if unknown), used by thinktank.sh
   fallback <name>                   print the primary and its fallbacks as "name channel model effort"
-  failure-class <log>               print quota, missing_model or other from the log tail
+  failure-class <log>               print timeout, too_large, empty, quota, missing_model or other from the log tail
+  answer-check <answer-file>         print ok, empty or refusal; exit 0
+  reminder on|off|status             control the prompt reminder switch
   call <name> <brief> <out> <log> [--timeout S] [--web] [--effort E] [--cwd DIR] [--queue-timeout S] [--agy-project NAME]
                                     run one agy, openrouter, opencode, local or command head; prints "ptok ctok rtok cost"
   substitutes                       available command replacements: replaced name, head name
@@ -25,10 +27,11 @@ same shape, a user entry replaces the default of that name, a null entry removes
 OpenRouter needs OPENROUTER_API_KEY in the environment. OpenCode needs the `opencode` CLI with a provider set up."""
 import sys, os, json, shutil, subprocess, signal, time, urllib.request, urllib.error
 import argparse, re, tempfile, uuid, glob, urllib.parse
-import ipaddress, math, hashlib, fcntl, threading, queue
+import ipaddress, math, hashlib, fcntl, threading, queue, socket
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-USER_REGISTRY = os.environ.get("THINKTANK_HEADS") or os.path.expanduser("~/.config/thinktank/heads.json")
+CONFIG_DIR = os.path.expanduser("~/.config/thinktank")   # not XDG_CONFIG_HOME: registries written before 1.7 live here
+USER_REGISTRY = os.environ.get("THINKTANK_HEADS") or os.path.join(CONFIG_DIR, "heads.json")
 CLI_CHANNELS = ("codex", "agy", "opencode")
 CHANNELS = (*CLI_CHANNELS, "openrouter", "local", "command", "agent")
 HEAD_NAME = re.compile(r"[a-z0-9][a-z0-9_-]*")
@@ -197,7 +200,50 @@ def failure_class(log_path):
                  r"unknown model|model ['\"\x60]?[\w./:@-]+['\"\x60]? (?:not found|does not exist)|"
                  r"agy model not found in the live catalogue", tail, re.I):
         return "missing_model"
+    if re.search(r"^(?:TIMEOUT after \d+s|TimeoutError: .*)$", tail, re.M):
+        return "timeout"
+    if re.search(r"^brief too large for argv: \d+ bytes", tail, re.M):
+        return "too_large"
+    if re.search(r"^(?:command produced no answer|empty (?:agy|opencode|OpenRouter|local) answer)$", tail, re.M):
+        return "empty"
     return "other"
+
+
+def is_refusal(text):
+    text = text.strip()
+    if len(text) > 600:
+        return False
+    if text.startswith("PANEL:"):
+        text = text.partition("\n")[2]
+    text = re.sub(r'^[\s>*_`"\x27“”‘’]+', "", text)
+    return bool(re.match(
+        r"(?:(?:I['’]m sorry|I am sorry|Sorry|I apologize),?\s+(?:but\s+)?)?"
+        r"I(?:\s+(?:can['’]t|cannot|can not|won['’]t(?: be able to)?|will not|am unable to|am not able to)"
+        r"|['’]m unable to)\s+(?:to\s+)?"
+        r"(?:help(?!\s+but\b)|assist|comply|fulfill?|provide|continue|do that|answer that|complete this)\b",
+        text, re.I))
+
+
+def is_socket_timeout(error):
+    types = (TimeoutError, socket.timeout)
+    return isinstance(error, types) or isinstance(getattr(error, "reason", None), types)
+
+
+def reminder(action):
+    switch = os.path.join(CONFIG_DIR, "reminder")
+    try:
+        if action == "on":
+            os.makedirs(CONFIG_DIR, exist_ok=True)
+            with open(switch, "a"):
+                pass
+        elif action == "off":
+            try: os.unlink(switch)
+            except FileNotFoundError: pass
+        print("reminder: on" if os.path.exists(switch) else "reminder: off")
+        return 0
+    except OSError as e:
+        print(f"reminder: {e.strerror}", file=sys.stderr)
+        return 1
 
 
 def ensure_agy_project(name, grants, folder):
@@ -403,6 +449,8 @@ def call_openrouter(h, prompt, out, logf, timeout, web=False, effort=None):
         logf.write(f"HTTP {e.code}: {message[:500]}\n")
         return "error", None, None, None, None
     except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
+        if is_socket_timeout(e):
+            logf.write(f"TIMEOUT after {timeout}s\n")
         logf.write(f"{type(e).__name__}: {e}\n"); return "error", None, None, None, None
     try:
         if not isinstance(d, dict) or not isinstance(d.get("choices"), list): raise ValueError()
@@ -416,7 +464,9 @@ def call_openrouter(h, prompt, out, logf, timeout, web=False, effort=None):
     except (KeyError, IndexError, TypeError, ValueError):
         logf.write("invalid OpenRouter response shape\n"); return "error", None, None, None, None
     logf.write(json.dumps({k: d[k] for k in ("id", "model", "provider", "usage") if k in d}) + "\n")
-    if not text.strip(): return "error", u.get("prompt_tokens"), u.get("completion_tokens"), rtok, u.get("cost")
+    if not text.strip():
+        logf.write("empty OpenRouter answer\n")
+        return "error", u.get("prompt_tokens"), u.get("completion_tokens"), rtok, u.get("cost")
     with open(out, "w") as f: f.write(text.strip() + "\n")
     return "ok", u.get("prompt_tokens"), u.get("completion_tokens"), rtok, u.get("cost")
 
@@ -461,8 +511,10 @@ def call_opencode(h, prompt, out, logf, timeout, web=False, effort=None, cwd=Non
         output.seek(0); text = output.read()
     if rc == -1:
         logf.write(f"\nTIMEOUT after {timeout}s\n"); return "error", None, None, None, None
-    if rc != 0 or not text.strip():
+    if rc != 0:
         logf.write(f"\nopencode exit {rc}\n"); return "error", None, None, None, None
+    if not text.strip():
+        logf.write("\nempty opencode answer\n"); return "error", None, None, None, None
     with open(out, "w") as f: f.write(text.strip() + "\n")
     return "ok", None, None, None, None
 
@@ -674,8 +726,14 @@ def call_agy(h, prompt, out, logf, timeout, web=False, effort=None, cwd=None, pr
         return bad
     tokens = (usage.get("input_tokens"), usage.get("output_tokens"), usage.get("thinking_tokens"), None)
     if not complete: return ("error", *tokens)
-    if rc != 0 or log.blocked or not isinstance(answer, str) or not answer.strip():
+    if rc != 0 or log.blocked:
         logf.write(f"agy failed (exit {rc}, diagnostic or empty answer)\n")
+        return ("error", *tokens)
+    if answer is None or isinstance(answer, str) and not answer.strip():
+        logf.write("empty agy answer\n")
+        return ("error", *tokens)
+    if not isinstance(answer, str):
+        logf.write("invalid agy answer\n")
         return ("error", *tokens)
     with open(out, "w", encoding="utf-8") as f: f.write(answer.strip() + "\n")
     return ("ok", *tokens)
@@ -791,7 +849,9 @@ def call_local(h, prompt, out, logf, timeout, web=False, effort=None, cwd=None, 
         if secret: detail = detail.replace(secret, "[redacted]")
         detail = detail[:300]
         return fail(f"HTTP {e.code}: {detail}")
-    except (urllib.error.URLError, TimeoutError, OSError):
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        if is_socket_timeout(e):
+            logf.write(f"TIMEOUT after {timeout}s\n")
         return fail(f"cannot reach {endpoint}: connection failed or timed out")
     except (ValueError, TypeError): return fail("invalid local response")
     finally:
@@ -917,6 +977,19 @@ def _main(a):
     if cmd == "failure-class":
         if len(a) != 2: raise RegistryError("failure-class <log>")
         print(failure_class(a[1])); return 0
+    if cmd == "answer-check":
+        if len(a) != 2: raise RegistryError("usage: heads.py answer-check <answer-file>")
+        try:
+            with open(a[1], encoding="utf-8", errors="replace") as f:
+                text = f.read()
+        except OSError:
+            text = ""
+        print("empty" if not text.strip() else "refusal" if is_refusal(text) else "ok")
+        return 0
+    if cmd == "reminder":
+        if len(a) != 2 or a[1] not in ("on", "off", "status"):
+            raise RegistryError("usage: heads.py reminder on|off|status")
+        return reminder(a[1])
     if cmd == "set":
         if len(a) != 3: raise RegistryError("set <name> <json-object-or-null>")
         set_head(a[1], a[2]); return 0

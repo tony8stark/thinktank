@@ -81,7 +81,7 @@ Every version is listed on the [Releases page](https://github.com/tony8stark/thi
 
 ### Reminder hook
 
-Optional: copy `hooks/thinktank-check.sh` somewhere and register it as a `UserPromptSubmit` hook in `~/.claude/settings.json`.
+The plugin registers a `UserPromptSubmit` hook (`hooks/hooks.json`) that prints nothing until you switch it on. Ask Claude to "turn the thinktank reminder on" (it runs `heads.py reminder on`; `off` and `status` work the same way). From then on every prompt carries one fixed line, about 50 tokens, that reminds Claude when a panel or a fact-check applies. The switch is the file `~/.config/thinktank/reminder`. If you registered the script by hand for an earlier version, remove that entry from `~/.claude/settings.json`. An entry that points at your own copy of the old script keeps printing on every prompt whatever the switch says, and prints a second line once you switch the plugin's reminder on; an entry that points into the plugin directory went silent with this version.
 
 ## Requirements
 
@@ -201,10 +201,12 @@ To tell you about new versions, the plugin fetches its own `plugin.json` from Gi
 - `skills/thinktank/` SKILL.md, brief template
 - `skills/factcheck/` SKILL.md, checker and extraction briefs
 - `agents/web-checker.md` the FactCheck Opus head: WebSearch, WebFetch, Read and Write only
+- `agents/panel-head.md` the ThinkTank Claude head: Read and Write only
 - `scripts/heads.json` head registry, `scripts/heads.py` registry loader, channel detection, the OpenRouter, OpenCode, local and command channels, and the update check
-- `scripts/thinktank.sh` parallel runner (writes `out/<head>.md` + `.meta.json`), `scripts/ledger.py`
+- `scripts/thinktank.sh` parallel runner (writes `out/<head>.md` + `.meta.json`; a failed head's meta says why in `failure`), `scripts/ledger.py` (ledger line, `summary.json` for the run, `--stats` over the ledger)
 - `scripts/factcheck.py` (setup, init, extract, prep, run, collect, packet, rehearse, pro, misses; see its docstring). `factcheck.py setup` creates a restricted agy project `factcheck` (read_url + search_web only).
-- `hooks/thinktank-check.sh` UserPromptSubmit reminder.
+- `hooks/hooks.json`, `hooks/thinktank-check.sh` the reminder line, off until switched on.
+- `tests/test_skill_lint.py` checks names in the skill texts, this README and AGENTS.md against the scripts: subcommands, flags (per script), shipped heads and their model ids, agents, paths, three size and timeout limits. It does not check that the prose describes the behaviour correctly.
 
 Runs go to `~/.local/share/thinktank/runs/`, ledgers to `~/.claude/thinktank/` (or `$CLAUDE_CONFIG_DIR/thinktank/` when you run Claude Code with a separate config directory; override with `THINKTANK_LEDGER`, `FACTCHECK_LEDGER`).
 

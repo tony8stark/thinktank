@@ -45,6 +45,7 @@ VERDICTS = ("supported", "contradicted", "qualify", "outdated", "unverifiable")
 PROBLEM = {"contradicted", "qualify", "outdated"}
 STRONG_KINDS = {"primary", "official"}
 GOOD = ("match", "fuzzy", "corroborated")
+QUOTE_STATUSES = (*GOOD, "no_match", "unchecked")
 # A codex head must not run the user's own `notify` hook. The Codex desktop app points it at its Computer Use
 # helper, which sends Apple Events, and macOS then asks the user to let "claude" control "Codex Computer Use".
 NO_NOTIFY = "notify=[]"
@@ -940,34 +941,39 @@ def cmd_collect(args):
             grp = next((g for g in newc if difflib.SequenceMatcher(None, g["key"], key).ratio() > 0.75), None)
             if grp: grp["heads"].append(h); grp["items"].append(it)
             else: newc.append({"key": key, "heads": [h], "items": [it]})
-    # per-head stats for the ledger
+    # Count the same evidence in head and run stats, including quotes on proposed new claims.
+    by_head = {h: Counter() for h in heads}
+    for ev in pairs:
+        by_head[ev["_head"]][ev["_quote"]] += 1
     stats = {}
     for h in heads:
-        if h not in answers: stats[h] = {"status": head_status[h]}; continue
+        counts = by_head[h]
+        stats[h] = {"status": head_status[h], "quotes": sum(counts.values()),
+                    "quotes_verified": sum(counts[st] for st in GOOD),
+                    "quotes_not_on_page": counts["no_match"], "quotes_unchecked": counts["unchecked"]}
+        if h not in answers: continue
         mine = [r for r in rows if r["verdicts"].get(h) in VERDICTS]
         probs = [r for r in rows if r["verdicts"].get(h) in PROBLEM]
         uniq = [r for r in probs if sum(v in PROBLEM for v in r["verdicts"].values()) == 1]
-        hev = [ev for it in answers[h]["claims"] if isinstance(it, dict) for ev in (it.get("evidence") or []) if isinstance(ev, dict)]
-        stats[h] = {"status": head_status[h], "checked": len(mine), "of": len(assigned.get(h, ids)), "problems": len(probs), "unique_problems": len(uniq),
-                    "quotes": len(hev), "quotes_verified": sum(ev.get("_quote") in ("match", "fuzzy", "corroborated") for ev in hev),
-                    "quotes_not_on_page": sum(ev.get("_quote") == "no_match" for ev in hev),
-                    "new_claims": len(answers[h].get("new_claims") or [])}
-    q = [ev.get("_quote") for ev in pairs]
-    quote_counts = {st: q.count(st) for st in (*GOOD, "no_match", "unchecked")}
-    merged = {"heads": head_status, "stats": stats, "rows": rows, "new_claims": newc, "no_fetch": not fetch_on, "dropped": dropped, "quote_counts": quote_counts,
+        stats[h].update(checked=len(mine), of=len(assigned.get(h, ids)), problems=len(probs), unique_problems=len(uniq),
+                        new_claims=len(answers[h].get("new_claims") or []))
+    q = {st: sum(counts[st] for counts in by_head.values()) for st in QUOTE_STATUSES}
+    quotes_total = len(pairs)
+    merged = {"heads": head_status, "stats": stats, "rows": rows, "new_claims": newc, "no_fetch": not fetch_on,
+              "dropped": dropped, "quote_counts": q, "quotes_total": quotes_total,
               "fetch": {u: pages[u][0]["status"] for u in pages}}
     jdump(merged, os.path.join(run, "merged.json"))
     write_matrix(run, heads, rows, newc, stats)
     print(f"collect: {len(rows)} claims, heads {sum(s == 'ok' for s in head_status.values())}/{len(heads)} parsed "
           f"({', '.join(f'{h}:{s}' for h, s in head_status.items() if s != 'ok') or 'all ok'})")
-    print(f"quotes: {q.count('match')} match, {q.count('fuzzy')} fuzzy, {q.count('corroborated')} corroborated by 2 heads "
-          f"on a page this machine cannot read, {q.count('no_match')} NOT ON PAGE, {q.count('unchecked')} unchecked")
+    print(f"quotes: {quotes_total} total, {q['match']} match, {q['fuzzy']} fuzzy, {q['corroborated']} corroborated by 2 heads "
+          f"on a page this machine cannot read, {q['no_match']} NOT ON PAGE, {q['unchecked']} unchecked")
     print(f"auto-ok {sum(r['auto_ok'] and not r['review'] for r in rows)}, to review {sum(r['review'] for r in rows)}: "
           + ", ".join(f"{r['id']}[{'/'.join(r['flags'])}]" for r in rows if r["review"]))
     print(f"new claims proposed by heads: {len(newc)}; matrix -> {run}/matrix.md")
     ledger_line(run, "collect", {"claims": len(rows), "review": sum(r["review"] for r in rows),
                                 "auto_ok": sum(r["auto_ok"] and not r["review"] for r in rows),
-                                "quotes": quote_counts,
+                                "quotes": q, "quotes_total": quotes_total,
                                 "no_fetch": not fetch_on})
 
 
@@ -1006,13 +1012,22 @@ def write_matrix(run, heads, rows, newc, stats):
             for ev in it.get("evidence") or []:
                 if isinstance(ev, dict): L.append(f"  - [{ev.get('_quote')}] {ev.get('url')}: \"{(ev.get('quote') or '')[:200]}\"")
         L.append("")
-    L += ["## Head stats", "", "| head | checked | problems | unique | quotes verified | not on page | new |", "|---|---|---|---|---|---|---|"]
+    L += head_stats_table(stats)
+    with open(os.path.join(run, "matrix.md"), "w") as f: f.write("\n".join(L) + "\n")
+
+
+def head_stats_table(stats):
+    L = ["## Head stats", "", "unchecked: not fetched, or page not readable here", "",
+         "| head | checked | problems | unique | quotes verified/total | not on page | unchecked | new |",
+         "|---|---|---|---|---|---|---|---|"]
     for h, s in stats.items():
-        if "checked" not in s: L.append(f"| {h} | {s.get('status')} | | | | | |"); continue
+        quotes = f"{s['quotes_verified']}/{s['quotes']} | {s['quotes_not_on_page']} | {s['quotes_unchecked']}"
+        if "checked" not in s:
+            L.append(f"| {h} | {s['status']} | | | {quotes} | |"); continue
         label = h if s.get("status") == "ok" else f"{h} ({s['status']})"
         L.append(f"| {label} | {s['checked']}/{s['of']} | {s['problems']} | {s['unique_problems']} | "
-                 f"{s['quotes_verified']}/{s['quotes']} | {s['quotes_not_on_page']} | {s['new_claims']} |")
-    with open(os.path.join(run, "matrix.md"), "w") as f: f.write("\n".join(L) + "\n")
+                 f"{quotes} | {s['new_claims']} |")
+    return L
 
 
 # ---------------------------------------------------------------- packet
@@ -1042,7 +1057,8 @@ def cmd_packet(args):
     live = [h for h, st in (merged.get("heads") or {}).items() if st == "ok" or st.startswith("partial")]
     ev_all = [ev for r in merged.get("rows", []) for it in r["items"].values() if it for ev in it.get("evidence") or [] if isinstance(ev, dict)]
     quote_counts = merged.get("quote_counts") or {st: sum(e.get("_quote") == st for e in ev_all)
-                                                 for st in (*GOOD, "no_match", "unchecked")}
+                                                 for st in QUOTE_STATUSES}
+    quotes_total = sum(quote_counts.values())
     vs = sorted(verdicts.values(), key=lambda v: (STATUS_ORDER[v["status"]], v["id"]))
     cnt = {s: sum(v["status"] == s for v in vs) for s in STATUS_ORDER}
     L = ["# Fact-check dossier for independent review", "",
@@ -1052,7 +1068,7 @@ def cmd_packet(args):
          f"({', '.join(live)}), each told to cite a primary source with a verbatim quote.",
          ("- Cited pages were fetched by collect for quote comparison." if merged.get("no_fetch") is False
           and any(st == "ok" for st in merged.get("fetch", {}).values()) else "- Collect did not record readable page fetches."),
-         f"- Quote comparison: {quote_counts['match']} matched, {quote_counts['fuzzy']} fuzzy, "
+         f"- Quote comparison: {quotes_total} total, {quote_counts['match']} matched, {quote_counts['fuzzy']} fuzzy, "
          f"{quote_counts['corroborated']} corroborated, {quote_counts['no_match']} not found on the page (discarded), "
          f"{quote_counts['unchecked']} unchecked.",
          f"- {sum(r.get('review', False) for r in merged.get('rows', []))} claims sent to review, "
@@ -1086,6 +1102,10 @@ def cmd_packet(args):
                   f"  - after: \"{v.get('after', '')}\"", f"  - basis: {v.get('basis', '')}"]
             L += [f"  - {e.get('url')}: \"{e.get('quote', '')}\"" for e in v.get("evidence") or []]
         L.append("")
+    stats = merged.get("stats") or {}
+    # Older runs did not record unchecked quotes per head and used a different denominator.
+    if stats and all("quotes_unchecked" in s for s in stats.values()):
+        L += head_stats_table(stats) + [""]
     L += ["## Claim ledger", "", "| id | ¶ | claim | status | evidence |", "|---|---|---|---|---|"]
     for v in vs:
         c = claims.get(v["id"], {}); e = (v.get("evidence") or [{}])[0]
@@ -1095,7 +1115,7 @@ def cmd_packet(args):
     L += ["", "## Text under review" + (" (revised after the fact-check)" if revised else ""), "", text, ""]
     with open(os.path.join(run, "handoff.md"), "w") as f: f.write("\n".join(L))
     print(f"packet -> {run}/handoff.md ({len(vs)} claims: " + ", ".join(f"{k} {n}" for k, n in cnt.items() if n) + ")")
-    ledger_line(run, "packet", {"verdicts": cnt})
+    ledger_line(run, "packet", {"verdicts": cnt, "quotes": quote_counts, "quotes_total": quotes_total})
 
 
 # ---------------------------------------------------------------- ledger
