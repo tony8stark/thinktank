@@ -321,16 +321,19 @@ def is_socket_timeout(error):
 
 
 def reminder(action):
-    switch = os.path.join(CONFIG_DIR, "reminder")
+    # On by default since 1.9.0: the file that exists is the one that switches it off.
+    switch = os.path.join(CONFIG_DIR, "reminder-off")
     try:
-        if action == "on":
+        if action == "off":
             os.makedirs(CONFIG_DIR, exist_ok=True)
             with open(switch, "a"):
                 pass
-        elif action == "off":
+        elif action == "on":
             try: os.unlink(switch)
             except FileNotFoundError: pass
-        print("reminder: on" if os.path.exists(switch) else "reminder: off")
+        try: os.unlink(os.path.join(CONFIG_DIR, "reminder"))   # the 1.7 and 1.8 switch file, no longer read
+        except OSError: pass
+        print("reminder: off" if os.path.exists(switch) else "reminder: on")
         return 0
     except OSError as e:
         print(f"reminder: {e.strerror}", file=sys.stderr)

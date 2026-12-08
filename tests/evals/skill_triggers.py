@@ -10,7 +10,7 @@ skill, not a finished panel. It costs tokens on your Claude account (one or two 
 Each session runs in an empty temp directory with `--setting-sources project`, so the hooks, CLAUDE.md and plugins
 of your user settings are not loaded, with only the Skill tool pre-approved and a two-turn cap, so a skill that
 fires is loaded and the session ends before a panel could finish (a denied Bash call may still be attempted).
-Two things it does not isolate: your HOME (so the plugin's own reminder switch, ~/.config/thinktank/reminder,
+Two things it does not isolate: your HOME (so the plugin's own reminder switch, ~/.config/thinktank/reminder-off,
 applies as it is: the script prints its state, switch it with `heads.py reminder on|off` to measure both), and
 your account's default model when you pass no --model. A session that errors is reported as an error, never as
 "none". The prompts are few and fixed: the counts describe these prompts, not sessions in general.
@@ -158,7 +158,7 @@ def main():
     if unknown:
         print("unknown case id: " + ", ".join(sorted(unknown)), file=sys.stderr); return 2
     cases = [c for c in CASES if not only or c["id"] in only]
-    reminder = "on" if os.path.exists(os.path.expanduser("~/.config/thinktank/reminder")) else "off"
+    reminder = "off" if os.path.exists(os.path.expanduser("~/.config/thinktank/reminder-off")) else "on"
     print("model: %s, reminder: %s, repeats: %d" % (a.model or "CLI default", reminder, max(1, a.repeat)))
     jobs = [(c, i) for c in cases for i in range(max(1, a.repeat))]
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, a.jobs)) as pool:

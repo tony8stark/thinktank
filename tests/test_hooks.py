@@ -30,7 +30,7 @@ def test_reminder_round_trip(tmp_path, xdg):
     env.pop("XDG_CONFIG_HOME", None)
     if xdg is not None:
         env["XDG_CONFIG_HOME"] = str(tmp_path / xdg) if xdg else ""
-    switch = tmp_path / "home/.config/thinktank/reminder"   # XDG_CONFIG_HOME is ignored, like the registry path
+    switch = tmp_path / "home/.config/thinktank/reminder-off"   # XDG_CONFIG_HOME is ignored, like the registry path
 
     def command(*args):
         return subprocess.run([sys.executable, ROOT / "scripts/heads.py", "reminder", *args],
@@ -47,14 +47,28 @@ def test_reminder_round_trip(tmp_path, xdg):
                     if p.poll() is None:
                         p.kill()
 
-    check_hook("")
-    for args, expected in [(("status",), "off"), (("off",), "off"), (("on",), "on"),
-                           (("on",), "on"), (("status",), "on"), (("off",), "off"),
-                           (("status",), "off")]:
+    check_hook(REMINDER)   # on by default: no file, the line prints
+    for args, expected in [(("status",), "on"), (("on",), "on"), (("off",), "off"),
+                           (("off",), "off"), (("status",), "off"), (("on",), "on"),
+                           (("status",), "on")]:
         p = command(*args)
         assert (p.returncode, p.stdout, p.stderr) == (0, f"reminder: {expected}\n", "")
-        assert switch.exists() == (expected == "on")
+        assert switch.exists() == (expected == "off")
         check_hook(REMINDER if expected == "on" else "")
     for args in [(), ("bad",), ("on", "extra")]:
         p = command(*args)
         assert p.returncode == 2 and not p.stdout and "usage:" in p.stderr
+
+
+def test_old_switch_file_is_ignored_and_removed(tmp_path):
+    """The 1.7 and 1.8 switch file `reminder` no longer decides anything; any reminder command removes it."""
+    env = {**os.environ, "HOME": str(tmp_path)}
+    old = tmp_path / ".config/thinktank/reminder"
+    old.parent.mkdir(parents=True); old.write_text("")
+    p = subprocess.run([HOOK], env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5)
+    assert (p.returncode, p.stdout) == (0, REMINDER)
+    p = subprocess.run([sys.executable, ROOT / "scripts/heads.py", "reminder", "off"],
+                       env=env, capture_output=True, text=True, timeout=5)
+    assert p.stdout == "reminder: off\n" and not old.exists()
+    p = subprocess.run([HOOK], env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5)
+    assert (p.returncode, p.stdout) == (0, "")

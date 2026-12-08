@@ -85,15 +85,17 @@ The skills are meant to fire without being asked: a code review, a design questi
 
 | | panel prompts (4) | fact-check prompts (2) | other prompts (9) |
 |---|---|---|---|
-| Sonnet | 12 of 12 asked for the panel | 5 of 6 | 0 of 27 asked for a skill |
-| Opus | 4 of 12 | 6 of 6 | 0 of 27 |
+| Sonnet, reminder off | 12 of 12 asked for the panel | 5 of 6 | 0 of 27 asked for a skill |
+| Opus, reminder off | 4 of 12 | 6 of 6 | 0 of 27 |
 | Opus, reminder on | 10 of 12 | 6 of 6 | 0 of 27 |
 
-A few fixed prompts in a bare session are not your work, so read the table as a direction, not a rate: on Opus, switch the reminder below on, or call `/thinktank:thinktank` yourself when you want a panel.
+A few fixed prompts in a bare session are not your work, so read the table as a direction, not a rate. It is why the reminder below is on by default since 1.9.0.
 
 ### Reminder hook
 
-The plugin registers a `UserPromptSubmit` hook (`hooks/hooks.json`) that prints nothing until you switch it on. Ask Claude to "turn the thinktank reminder on" (it runs `heads.py reminder on`; `off` and `status` work the same way). From then on every prompt carries one fixed line, about 50 tokens, that reminds Claude when a panel or a fact-check applies. The switch is the file `~/.config/thinktank/reminder`. If you registered the script by hand for an earlier version, remove that entry from `~/.claude/settings.json`. An entry that points at your own copy of the old script keeps printing on every prompt whatever the switch says, and prints a second line once you switch the plugin's reminder on; an entry that points into the plugin directory went silent with this version.
+The plugin registers a `UserPromptSubmit` hook (`hooks/hooks.json`) that adds one fixed line, about 50 tokens, to every prompt in every project: it reminds Claude when a panel or a fact-check applies and when it does not. It is on by default. To stop it, ask Claude to "turn the thinktank reminder off" (it runs `heads.py reminder off`, which creates the file `~/.config/thinktank/reminder-off`; `on` and `status` work the same way). The panel then starts by itself less often on Opus, as the table shows; `/thinktank:thinktank` always works.
+
+If you registered the script by hand for a version before 1.7.0, remove that entry from `~/.claude/settings.json`, or you get the line twice.
 
 ## Requirements
 
@@ -217,7 +219,7 @@ To tell you about new versions, the plugin fetches its own `plugin.json` from Gi
 - `scripts/heads.json` head registry, `scripts/heads.py` registry loader, channel detection, the OpenRouter, OpenCode, local and command channels, and the update check
 - `scripts/thinktank.sh` parallel runner (writes `out/<head>.md` + `.meta.json`; a failed head's meta says why in `failure`), `scripts/ledger.py` (ledger line, `summary.json` for the run, `--stats` over the ledger)
 - `scripts/factcheck.py` (setup, init, extract, prep, run, collect, packet, rehearse, pro, misses; see its docstring). `factcheck.py setup` creates a restricted agy project `factcheck` (read_url + search_web only).
-- `hooks/hooks.json`, `hooks/thinktank-check.sh` the reminder line, off until switched on.
+- `hooks/hooks.json`, `hooks/thinktank-check.sh` the reminder line, on until switched off.
 - `tests/evals/skill_triggers.py` opt-in check of when the skills fire: real headless `claude -p` sessions on a fixed set of prompts (costs tokens, not part of the test suite or CI).
 - `tests/test_skill_lint.py` checks names in the skill texts, this README and AGENTS.md against the scripts: subcommands, flags (per subcommand where the source allows it), shipped heads and their model ids, agents, paths, three size and timeout limits. It does not check that the prose describes the behaviour correctly.
 

@@ -18,7 +18,7 @@ Fire when the task is one of:
 
 Never fire for: a single-answer task (root cause, one number, one fix), a code edit, prose, translation, a mechanical step, or when the user said `/thinktank:thinktank off` this session (until `on`).
 
-Announce in one line and continue: `ThinkTank: <n> heads (<spec>) on <topic>`. A `thinktank-check:` line arriving with a prompt (the user switched the reminder on, section 9) is a reminder to classify, not an instruction to run every time.
+Announce in one line and continue: `ThinkTank: <n> heads (<spec>) on <topic>`. The `thinktank-check:` line arriving with a prompt (section 9) is a reminder to classify, not an instruction to run every time.
 
 A request to add, change, pin or remove a model is not a panel run: go to section 8. A request to update the plugin ("update thinktank") is not one either: do what the last paragraph of section 6 says.
 
@@ -161,4 +161,4 @@ When the user asks for a model ("add GLM through OpenRouter", "move it to 5.4", 
 
 ## 9. The reminder line
 
-The plugin registers a `UserPromptSubmit` hook that stays silent until the user switches it on. When they ask to be reminded on every prompt ("remind me to use the panel", "turn the reminder on"), run `python3 "$TT/scripts/heads.py" reminder on`; `reminder off` silences it, `reminder status` shows it. It takes effect from the next prompt. The line costs about 50 tokens per prompt: say so when switching it on. Never switch it on unasked.
+The plugin registers a `UserPromptSubmit` hook that adds one fixed `thinktank-check:` line to every prompt, about 50 tokens. It is on by default, because without it a session often answers a review or a design question alone (the README has the measurement). When the user asks to stop it ("turn the thinktank reminder off", "stop that thinktank-check line"), run `python3 "$TT/scripts/heads.py" reminder off`; `reminder on` brings it back, `reminder status` shows it. It takes effect from the next prompt. This is not the same as `/thinktank:thinktank off`, which only silences automatic runs for the session. Never switch it unasked.
