@@ -66,7 +66,7 @@ def lock_file(f, block=True):
         os.lseek(fd, 0, os.SEEK_SET)
         try: msvcrt.locking(fd, msvcrt.LK_NBLCK, 1); return
         except OSError as e:
-            if e.errno not in (errno.EACCES, errno.EDEADLK): raise  # a broken descriptor is not a taken lock
+            if e.errno in (errno.EBADF, errno.EINVAL): raise  # a broken descriptor is not a taken lock
             if not block: raise BlockingIOError("lock is taken") from None
             time.sleep(.05)
 
