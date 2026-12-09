@@ -30,6 +30,18 @@ import sys, os, json, shutil, subprocess, signal, time, urllib.request, urllib.e
 import argparse, re, tempfile, uuid, glob, urllib.parse
 import ipaddress, math, hashlib, threading, queue, socket, errno
 
+if __name__ == "__main__" and os.name == "nt":
+    # Windows, started as a script: UTF-8 mode (files and pipes otherwise use the ANSI code page, and a non-ASCII
+    # brief or registry breaks) and LF line ends on stdout and stderr, which bash reads. scripts/py and thinktank.sh
+    # set PYTHONUTF8 already; this covers a plain `python heads.py ...`. Before any file is read: the registry is
+    # loaded at import in factcheck.py. (From Oleg's patch, which ran on Windows 11.)
+    if not sys.flags.utf8_mode:
+        import subprocess as _sp
+        sys.exit(_sp.call([sys.executable, "-X", "utf8", os.path.abspath(__file__), *sys.argv[1:]]))
+    for _stream in (sys.stdout, sys.stderr):
+        try: _stream.reconfigure(newline="\n")
+        except (AttributeError, ValueError): pass
+
 WINDOWS = os.name == "nt"
 if WINDOWS: import msvcrt
 else: import fcntl
@@ -482,6 +494,17 @@ def reminder(action):
         return 1
 
 
+def same_folder(project_resources, folder):
+    """Windows only: the entry names exactly this folder, whichever way its file URI is written."""
+    if not WINDOWS: return False
+    try: (resource,) = project_resources["resources"]; uri = resource["folderUri"]
+    except (KeyError, TypeError, ValueError): return False
+    if not isinstance(uri, str) or not uri.lower().startswith("file:"): return False
+    def plain(text): return os.path.normcase(os.path.normpath(text)).rstrip("\\/")
+    rest = urllib.parse.unquote(uri[5:]).lstrip("/\\")
+    return plain(rest) == plain(folder)
+
+
 def ensure_agy_project(name, grants, folder):
     """Ensure a scoped agy project with exactly the requested allow list."""
     projects = os.path.expanduser("~/.gemini/config/projects")
@@ -497,12 +520,14 @@ def ensure_agy_project(name, grants, folder):
         if not matches:
             pid = str(uuid.uuid4())
             matches = [(os.path.join(projects, pid + ".json"), {"id": pid, "name": name})]
-        # Windows: file:///C:/Users/... (how agy itself writes it there has not been checked on a real machine)
-        folder_uri = "file:///" + folder.replace("\\", "/") if WINDOWS else "file://" + folder
-        resources = {"resources": [{"folderUri": folder_uri}]}
+        # On Windows this writes file://C:\Users\...: the form a real panel run answered with (agy 1.5.25, Windows 11).
+        # Whether agy also reads file:///C:/Users/... is not known, so an entry that names the same folder in that
+        # form is left as it is instead of being rewritten.
+        resources = {"resources": [{"folderUri": "file://" + folder}]}
         permissions = {"permissionGrants": {"allow": list(grants)}}
         for path, d in matches:
-            if d.get("projectResources") == resources and d.get("permissionGrants") == permissions: continue
+            if d.get("permissionGrants") == permissions and (
+                    d.get("projectResources") == resources or same_folder(d.get("projectResources"), folder)): continue
             if status != "created": status = "repaired"
             d.update(projectResources=resources, permissionGrants=permissions)
             with open(path, "w") as f: json.dump(d, f, indent=2)
@@ -1356,8 +1381,6 @@ def _main(a):
 
 
 def main(a):
-    if WINDOWS:  # bash reads these lines: no \r\n, and UTF-8 whatever the console code page is
-        for stream in (sys.stdout, sys.stderr): stream.reconfigure(encoding="utf-8", errors="replace", newline="\n")
     try: return _main(a)
     except RegistryError as e:
         print(e, file=sys.stderr); return 2

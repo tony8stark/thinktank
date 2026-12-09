@@ -27,6 +27,18 @@ from concurrent.futures import ThreadPoolExecutor
 from collections import Counter
 from datetime import date
 
+if __name__ == "__main__" and os.name == "nt":
+    # Windows, started as a script: UTF-8 mode (files and pipes otherwise use the ANSI code page, and a non-ASCII
+    # brief or registry breaks) and LF line ends on stdout and stderr, which bash reads. scripts/py and thinktank.sh
+    # set PYTHONUTF8 already; this covers a plain `python heads.py ...`. Before any file is read: the registry is
+    # loaded at import in factcheck.py. (From Oleg's patch, which ran on Windows 11.)
+    if not sys.flags.utf8_mode:
+        import subprocess as _sp
+        sys.exit(_sp.call([sys.executable, "-X", "utf8", os.path.abspath(__file__), *sys.argv[1:]]))
+    for _stream in (sys.stdout, sys.stderr):
+        try: _stream.reconfigure(newline="\n")
+        except (AttributeError, ValueError): pass
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.join(os.path.dirname(HERE), "skills", "factcheck")
 HOME = os.path.expanduser("~")

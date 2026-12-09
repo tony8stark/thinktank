@@ -140,8 +140,8 @@ What differs from macOS and Linux:
 Not yet confirmed on a real Windows machine (CI cannot show these):
 
 1. Installing the plugin in Claude Code on Windows and the reminder hook printing its line there.
-2. A panel run with the real codex CLI (`codex.cmd` from npm or `codex.exe` from winget): the answer file, the token counts read from `%USERPROFILE%\.codex\sessions`, the read-only sandbox.
-3. A Gemini head through `agy` on Windows: whether agy keeps its projects in `%USERPROFILE%\.gemini\config\projects` as on macOS, and whether it accepts the project folder the plugin writes there.
+2. A panel run with the real codex CLI (`codex.cmd` from npm or `codex.exe` from winget): the answer file, the token counts read from `%USERPROFILE%\.codex\sessions`, the read-only sandbox. This version starts `codex.cmd` through Python and `cmd.exe`, not through perl as on macOS, so the first thing to look at is whether the codex head answers at all.
+3. A Gemini head through `agy` on this version. A colleague's own patch of 1.10.0 answered through agy 1.5.25 on Windows 11 with the project folder written as `file://C:\Users\...`, which is the form this version writes too; the run itself has not been repeated on this code.
 4. An OpenCode head with the real `opencode.exe`.
 5. Stopping a run halfway (Esc in Claude Code): whether head processes are left running.
 6. FactCheck's page fetching with Chrome for JS-heavy pages, and `pdftotext`.

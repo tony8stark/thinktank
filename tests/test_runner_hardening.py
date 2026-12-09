@@ -1120,3 +1120,31 @@ def test_command_heads_only_from_a_registry_inside_the_profile(tmp_path, env, mo
     with pytest.raises(ValueError, match='inside your user profile'): load(dict(env, USERPROFILE=str(tmp_path / 'profile'))).registry()
     monkeypatch.setenv('HOME', str(tmp_path))
     assert 'cmd' in load(dict(env, USERPROFILE=str(tmp_path))).registry()
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='the ANSI code page and \\r\\n are Windows defaults')
+@pytest.mark.parametrize('script', ['heads.py', 'ledger.py', 'factcheck.py'])
+def test_plain_python_start_is_utf8_and_lf(tmp_path, env, script):
+    """Started without scripts/py (no PYTHONUTF8), a script still reads UTF-8 files and prints \\n line ends."""
+    plain = {k: v for k, v in env.items() if k != 'PYTHONUTF8'}
+    (tmp_path / 'heads.json').write_bytes(json.dumps({'heads': {'мій': None}}, ensure_ascii=False).encode())
+    args = {'heads.py': ['list'], 'ledger.py': ['--stats'], 'factcheck.py': ['available']}[script]
+    p = subprocess.run([sys.executable, os.path.join(SCRIPTS, script), *args], env=plain, capture_output=True)
+    assert b'\r' not in p.stdout and b'UnicodeDecodeError' not in p.stderr, p.stderr
+    if script == 'heads.py':
+        assert p.returncode == 2 and 'мій' in p.stderr.decode('utf-8')   # the invalid name comes back readable
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='file URIs with a drive letter')
+def test_agy_project_uri_forms_on_windows(tmp_path, env):
+    m = load(env); projects = tmp_path / '.gemini/config/projects'; projects.mkdir(parents=True)
+    folder = tmp_path / 'agy folder'
+    assert m.ensure_agy_project('thinktank', [], str(folder))[0] == 'created'
+    entry, = projects.glob('*.json'); data = json.loads(entry.read_text())
+    assert data['projectResources']['resources'][0]['folderUri'] == 'file://' + str(folder)
+    slashes = 'file:///' + str(folder).replace('\\', '/').replace(' ', '%20')
+    data['projectResources']['resources'][0]['folderUri'] = slashes; entry.write_text(json.dumps(data))
+    assert m.ensure_agy_project('thinktank', [], str(folder))[0] == 'present'
+    assert json.loads(entry.read_text())['projectResources']['resources'][0]['folderUri'] == slashes
+    data['projectResources']['resources'][0]['folderUri'] = slashes + '-other'; entry.write_text(json.dumps(data))
+    assert m.ensure_agy_project('thinktank', [], str(folder))[0] == 'repaired'
