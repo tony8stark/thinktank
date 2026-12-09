@@ -64,7 +64,10 @@ if WINDOWS:
             self.thinktank_job = HEADS.win_job(self)
 
         def kill(self):
-            if getattr(self, "thinktank_job", None): HEADS.kill_tree(self)
+            # one pass only: a test may replace subprocess.Popen, and kill_tree itself starts taskkill
+            if getattr(self, "thinktank_job", None) and not getattr(self, "thinktank_killing", False):
+                self.thinktank_killing = True
+                HEADS.kill_tree(self)
             else: super().kill()
     subprocess.Popen = Popen
 

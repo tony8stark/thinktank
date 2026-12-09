@@ -152,7 +152,7 @@ def kill_tree(p):
             try:
                 subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], stdin=subprocess.DEVNULL,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
-            except (OSError, subprocess.SubprocessError): pass
+            except Exception: pass  # best effort: the job object below is what ends the tree
         close_group(p)
         try: p.kill()
         except OSError: pass
