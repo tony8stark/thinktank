@@ -154,7 +154,7 @@ def kill_tree(p):
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
             except (OSError, subprocess.SubprocessError): pass
         close_group(p)
-        try: subprocess.Popen.kill(p)
+        try: p.kill()
         except OSError: pass
         try: p.wait(timeout=30)
         except subprocess.TimeoutExpired: pass

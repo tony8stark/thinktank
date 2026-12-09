@@ -29,7 +29,10 @@ def git_bash():
 
 # test id fragment -> why it cannot hold on Windows
 MODES = "POSIX owner and mode bits; on Windows the registry file is guarded by the ACL of the user's profile"
+FAKE_PYTHON = "puts a bash wrapper named python3 on PATH to watch the runner's calls; on Windows the runner starts the interpreter by its path"
 WINDOWS_SKIPS = {
+    "test_runner_local_queue_budget": FAKE_PYTHON,
+    "test_runner_classifies_final_failures_with_or_without_fallback": FAKE_PYTHON,
     "test_runner_term_kills_child": "POSIX signals sent to the runner; what a stopped run leaves behind is on the manual checklist",
     "test_weekly_check": ".github/models-check.sh runs only in the Linux workflow",
     "test_set_create_replace_preserve_mode_order_and_model": MODES,
