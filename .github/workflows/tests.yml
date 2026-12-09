@@ -18,9 +18,5 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install pytest pytest-timeout
-      - if: runner.os == 'Windows'
-        shell: bash
-        continue-on-error: true
-        run: bash tests/_windbg.sh
       # the per-test timeout turns a hang into a named failure instead of a cancelled job
       - run: pytest -q -rfEs --tb=short --timeout=180 tests

@@ -7,7 +7,9 @@ description: Second opinions from other model families (GPT via codex, Gemini vi
 
 Why it works: several low-effort passes cover more real findings than one top-effort pass; repeats of a strong head beat panels of different heads; a weak head dilutes coverage. This skill turns that into a routine.
 
-Plugin root: the directory two levels above this SKILL.md (`${CLAUDE_PLUGIN_ROOT}` when set). Below, `$TT` means that absolute path. Shell state does not persist between Bash calls, so start each call that uses it with `TT="<root>"` and always quote it (`"$TT/scripts/..."`): install paths can contain spaces.
+Plugin root: the directory two levels above this SKILL.md (`${CLAUDE_PLUGIN_ROOT}` when set). Below, `$TT` means that absolute path. Shell state does not persist between Bash calls, so start each call that uses it with `TT="<root>"` and always quote it (`"$TT/scripts/..."`): install paths can contain spaces. Python scripts are started as `bash "$TT/scripts/py" <script.py> ...`: the launcher finds a working Python 3 on macOS, Linux and Windows, so never call `python3` or `python` on them yourself.
+
+On Windows the plugin is experimental: it needs Git Bash (Claude Code's Bash tool) and Python 3.9 or newer, the commands below are the same, and a first real run there may hit something the tests did not. If a codex, agy or OpenCode head fails on Windows in a way that is not auth, quota or a missing model, say so in the report with the head's log line and carry on with the heads that answered.
 
 ## 1. When to fire, when not
 

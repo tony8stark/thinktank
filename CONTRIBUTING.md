@@ -20,9 +20,9 @@ To try your copy inside Claude Code, run `claude --plugin-dir /path/to/your/clon
 
 ## What a good pull request has
 
-- Tests for the change, in the same style as `tests/` (no network, fake CLIs). CI runs them on Linux and macOS.
+- Tests for the change, in the same style as `tests/` (no network, fake CLIs). CI runs them on Linux, macOS and Windows (`tests/conftest.py` holds the Windows adapters and the list of tests skipped there, each with its reason).
 - Docs that match: if behavior changes, update `README.md` and the affected `skills/*/SKILL.md` in the same pull request. The skills are instructions Claude follows, so a stale sentence there is a bug.
-- Scripts stay dependency-free: Python standard library, and bash that also runs on macOS's `/bin/bash` 3.2.
+- Scripts stay dependency-free: Python standard library, and bash that also runs on macOS's `/bin/bash` 3.2 and in Git Bash on Windows.
 - No secrets, personal paths or real API keys in code, tests or logs.
 
 ## Adding a channel or a head

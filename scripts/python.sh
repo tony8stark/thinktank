@@ -1,11 +1,16 @@
 # python.sh: sourced by thinktank.sh and scripts/py. Makes `python3` mean a working Python 3 on every system.
 # macOS and Linux: nothing changes. Windows (Git Bash): `python3` is often the Microsoft Store stub that only prints
 # an advert, so the first of python3, python, `py -3` that really runs wins; UTF-8 mode on, because the default
-# there is the ANSI code page. TT_WINDOWS is non-empty on Windows.
-TT_WINDOWS=""
+# there is the ANSI code page. TT_WINDOWS is non-empty on Windows. The caller sets HERE (its directory) first; TT_HOME
+# is the home directory in a form Python reads on every system.
+TT_WINDOWS=""; TT_HOME="$HOME"
 case "$(uname -s 2>/dev/null)" in MINGW*|MSYS*|CYGWIN*) TT_WINDOWS=1 ;; esac
 if [ -n "$TT_WINDOWS" ]; then
   export PYTHONUTF8=1
+  # Paths handed to Python are written as C:/...: Git Bash does not reliably translate /c/... arguments for it.
+  # TT_HOME is the user profile, which is what `~` means to Python there, even when HOME points elsewhere.
+  TT_HOME="$(cygpath -m "${USERPROFILE:-$HOME}")"
+  [ -z "${HERE:-}" ] || HERE="$(cygpath -m "$HERE")"
   TT_PYTHON=()
   for tt_candidate in python3 python "py -3"; do
     # shellcheck disable=SC2086

@@ -92,7 +92,7 @@ BRIEF="$(abs_dir "$(dirname "$BRIEF")")/$(basename "$BRIEF")"
 BRIEF_BYTES=$(python3 -c 'import os,sys; print(os.path.getsize(sys.argv[1]))' "$RUN/brief.md" | tr -d '\r')
 AGY_READY=0; AGY_MESSAGE=""
 if [ "$NEEDS_AGY" -eq 1 ]; then
-  AGY_MESSAGE=$(python3 "$HEADS_PY" agy-project thinktank "$HOME/.local/share/thinktank/agy-thinktank" 2>&1)
+  AGY_MESSAGE=$(python3 "$HEADS_PY" agy-project thinktank "$TT_HOME/.local/share/thinktank/agy-thinktank" 2>&1)
   [ $? -ne 0 ] || AGY_READY=1
 fi
 
@@ -160,7 +160,7 @@ PY
 codex_tokens(){ # <log> -> "ptok ctok rtok" from the session rollout
   local SID ROLL; SID=$(grep -m1 'session id:' "$1" | sed 's/.*session id: *//')
   [ -n "$SID" ] || { echo "  "; return; }
-  ROLL=$(find "$HOME/.codex/sessions" -name "*$SID.jsonl" 2>/dev/null | head -1)
+  ROLL=$(find "$TT_HOME/.codex/sessions" -name "*$SID.jsonl" 2>/dev/null | head -1)
   [ -n "$ROLL" ] || { echo "  "; return; }
   python3 - "$ROLL" <<'PY'
 import json, sys, re

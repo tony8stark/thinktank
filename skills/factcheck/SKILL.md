@@ -12,7 +12,7 @@ What the design rests on:
 - Orchestrator verification is the active ingredient. A head's "correct value" is a claim like any other and needs its own quote.
 - Gemini heads tend to paraphrase quotes (which then fail verification), so Gemini is not in the default panels. `astra` is an opt-in head name; the defaults use Sol.
 
-Plugin root: the directory two levels above this SKILL.md (`${CLAUDE_PLUGIN_ROOT}` when set). Below, `$FC` stands for `bash "<root>/scripts/py" factcheck.py` with the absolute root written out and quoted (install paths can contain spaces; shell state does not persist between Bash calls).
+Plugin root: the directory two levels above this SKILL.md (`${CLAUDE_PLUGIN_ROOT}` when set). Below, `$FC` stands for `bash "<root>/scripts/py" factcheck.py` with the absolute root written out and quoted (install paths can contain spaces; shell state does not persist between Bash calls). `scripts/py` finds a working Python 3 on macOS, Linux and Windows: never call `python3` or `python` on the scripts yourself. On Windows the plugin is experimental (it needs Git Bash and Python 3.9 or newer): the commands are the same, and a head that fails there for a reason other than auth, quota or a missing model goes into the report with its log line.
 
 ## 1. When to fire
 

@@ -110,11 +110,39 @@ Only Claude Code is required. The skills detect what else is installed and size 
 | + [OpenCode](https://opencode.ai) CLI, 1.x or 2.x | any model you have set up in OpenCode, once you add a head for it (below) |
 | + a local model server: [Ollama](https://ollama.com), [LM Studio](https://lmstudio.ai) (or LM Studio Bionic), llama.cpp, vLLM, Jan | local heads you add yourself (below): private and free per call, but weaker than hosted models; ThinkTank only, never picked automatically |
 
-Also `python3` and `perl` (preinstalled on macOS and most Linux distributions). For factcheck, optionally `pdftotext` (PDF quotes; `brew install poppler` or `apt install poppler-utils`) and Chrome or Chromium for JS-heavy pages (found automatically; set `THINKTANK_CHROME` to a binary to override). Works on macOS and Linux.
+Also `python3` (3.9 or newer) and `perl` (preinstalled on macOS and most Linux distributions). For factcheck, optionally `pdftotext` (PDF quotes; `brew install poppler` or `apt install poppler-utils`) and Chrome or Chromium for JS-heavy pages (found automatically; set `THINKTANK_CHROME` to a binary to override). Works on macOS and Linux; Windows is experimental, see below.
 
 codex heads run with `-c 'notify=[]'`, so the `notify` hook in your `~/.codex/config.toml` does not fire for them. The Codex desktop app points that hook at its Computer Use helper, which sends Apple Events; started from a head, it made macOS ask whether "claude" may control "Codex Computer Use". The plugin never needed that access: if you still see the dialog on an older version, "Don't Allow" is safe.
 
 Detection means a CLI is on `PATH` or a key is in the environment; it does not check that you are signed in. Ask Claude "which thinktank heads are available?", or run `python3 scripts/heads.py list` from a clone of this repo.
+
+### Windows (experimental)
+
+The scripts run on native Windows since this version, but so far only the test suite has run there (GitHub's `windows-latest` runner, with fake CLIs). Nobody has yet done a real panel run on a Windows machine, so treat it as untested until the list at the end of this section is confirmed.
+
+What it needs on Windows:
+
+- [Git for Windows](https://git-scm.com/install/windows). Claude Code runs its Bash tool and plugin hooks in Git Bash, and the ThinkTank runner is a bash script. Without Git Bash the plugin does not work.
+- Python 3.9 or newer from [python.org](https://www.python.org/downloads/windows/) or `winget install Python.Python.3.12`. The scripts are started through `scripts/py`, which takes the first of `python3`, `python` and `py -3` that really runs, so the Microsoft Store stub named `python3` does no harm. `perl` is not needed there.
+
+What the tests cover on Windows: the registry and `heads.py` commands, OpenRouter, local and command heads, the runner with fake `codex`, `agy` and `opencode` programs (parallel heads, timeouts that end the whole process tree, fallbacks, failure classes), the FactCheck pipeline, the ledger, the reminder hook started as `bash <script>`, the update check.
+
+What differs from macOS and Linux:
+
+- A head that runs out of time is ended with its child processes through a Windows job object instead of a process group.
+- The check that `~/.config/thinktank/heads.json` is owned by you and not writable by others (the condition for command heads) is not made: Windows has no such mode bits, and the file sits in your user profile, which other standard users cannot write.
+- `~` is your user profile: the registry is `%USERPROFILE%\.config\thinktank\heads.json`, caches are under `%USERPROFILE%\.cache\thinktank`.
+- A command head's program must be something Windows can start: an `.exe`, a `.cmd`, or an interpreter followed by the script, such as `["C:\\Python312\\python.exe", "C:\\tools\\head.py"]`.
+- From a clone, write `bash scripts/py heads.py list` where this README says `python3 scripts/heads.py list`.
+
+Not yet confirmed on a real Windows machine (CI cannot show these):
+
+1. Installing the plugin in Claude Code on Windows and the reminder hook printing its line there.
+2. A panel run with the real codex CLI (`codex.cmd` from npm or `codex.exe` from winget): the answer file, the token counts read from `%USERPROFILE%\.codex\sessions`, the read-only sandbox.
+3. A Gemini head through `agy` on Windows: whether agy keeps its projects in `%USERPROFILE%\.gemini\config\projects` as on macOS, and whether it accepts the project folder the plugin writes there.
+4. An OpenCode head with the real `opencode.exe`.
+5. Stopping a run halfway (Esc in Claude Code): whether head processes are left running.
+6. FactCheck's page fetching with Chrome for JS-heavy pages, and `pdftotext`.
 
 ## Adding or changing heads
 
@@ -227,6 +255,6 @@ Runs go to `~/.local/share/thinktank/runs/`, ledgers to `~/.claude/thinktank/` (
 
 ## Contributing and license
 
-Pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). Tests: `uv run --with pytest pytest tests/` (no network, fake CLIs); CI runs them on Linux and macOS.
+Pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). Tests: `uv run --with pytest pytest tests/` (no network, fake CLIs); CI runs them on Linux, macOS and Windows.
 
 MIT License, see [LICENSE](LICENSE).
