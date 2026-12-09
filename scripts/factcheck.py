@@ -27,6 +27,18 @@ from concurrent.futures import ThreadPoolExecutor
 from collections import Counter
 from datetime import date
 
+if __name__ == "__main__" and os.name == "nt":
+    # Windows, started as a script: UTF-8 mode (files and pipes otherwise use the ANSI code page, and a non-ASCII
+    # brief or registry breaks) and LF line ends on stdout and stderr, which bash reads. scripts/py and thinktank.sh
+    # set PYTHONUTF8 already; this covers a plain `python heads.py ...`. Before any file is read: the registry is
+    # loaded at import in factcheck.py. (From Oleg's patch, which ran on Windows 11.)
+    if not sys.flags.utf8_mode:
+        import subprocess as _sp
+        sys.exit(_sp.call([sys.executable, "-X", "utf8", os.path.abspath(__file__), *sys.argv[1:]]))
+    for _stream in (sys.stdout, sys.stderr):
+        try: _stream.reconfigure(newline="\n")
+        except (AttributeError, ValueError): pass
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.join(os.path.dirname(HERE), "skills", "factcheck")
 HOME = os.path.expanduser("~")
@@ -626,9 +638,18 @@ class RenderProxy(http.server.BaseHTTPRequestHandler):
     def do_GET(self): self.forward()
 
 
+def windows_browsers():
+    """Where the Chrome and Edge installers put the program on Windows: per machine, 32-bit, per user. Chrome first."""
+    roots = [r for r in (os.environ.get(k) for k in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA")) if r]
+    return [os.path.join(r, *tail) for tail in (("Google", "Chrome", "Application", "chrome.exe"),
+                                                ("Microsoft", "Edge", "Application", "msedge.exe")) for r in roots]
+
+
 def chrome_path():
-    return (os.environ.get("THINKTANK_CHROME") or (CHROME if os.path.isfile(CHROME) else None)
-            or next((p for n in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser")
+    """Chrome, Chromium or (on Windows) Edge: THINKTANK_CHROME, then the usual install place, then PATH."""
+    fixed = windows_browsers() if headreg.WINDOWS else [CHROME]
+    return (os.environ.get("THINKTANK_CHROME") or next((p for p in fixed if os.path.isfile(p)), None)
+            or next((p for n in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "chrome", "msedge")
                      if (p := shutil.which(n))), None))
 
 
@@ -1232,6 +1253,11 @@ def cmd_pro(args):
     ledger_line(run, "gpt-pro", extra)
 
 
+def run_name(run):
+    """Last component of a run directory, whichever separator it was written with."""
+    return os.path.basename(run.rstrip("/" + os.sep))
+
+
 def cmd_misses(args):
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="backslashreplace")
@@ -1279,7 +1305,7 @@ def cmd_misses(args):
             if opts.list_rows:
                 ref = first(row, ("ref", "id", "form_id", "fact_id"), "-")
                 problem = first(row, ("problem", "issue", "fix"), "")
-                print(day, os.path.basename(run.rstrip(os.sep)), ref, label, " ".join(problem.splitlines())[:160], sep="\t")
+                print(day, run_name(run), ref, label, " ".join(problem.splitlines())[:160], sep="\t")
             else:
                 labels[label] += 1
                 months[day[:7]] += 1
@@ -1293,7 +1319,7 @@ def cmd_misses(args):
                 print(f"{name}: {counts[name]}")
         print("top runs:")
         for run in sorted(runs, key=lambda r: (-runs[r], os.path.basename(r.rstrip(os.sep)), r))[:5]:
-            print(f"{os.path.basename(run.rstrip(os.sep))}: {runs[run]}")
+            print(f"{run_name(run)}: {runs[run]}")
     if skipped:
         print(f"skipped {skipped} unreadable lines")
 

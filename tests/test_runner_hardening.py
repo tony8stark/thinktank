@@ -13,7 +13,7 @@ def env(tmp_path, monkeypatch):
 
 
 def run(tmp_path, env, spec='sol:1', text='brief', args=None):
-    brief = tmp_path / 'input.md'; brief.write_text(text)
+    brief = tmp_path / 'input.md'; brief.write_bytes(text.encode())   # bytes: text mode would add \r on Windows
     return subprocess.run(['bash', RUNNER, str(tmp_path / 'run'), str(brief), '--heads', spec] + (args or []),
                           env=env, capture_output=True, text=True, timeout=20)
 
@@ -145,6 +145,18 @@ def test_call_usage(env, args):
 
 
 def alive(pid):
+    if os.name == 'nt':
+        import ctypes
+        k = ctypes.WinDLL('kernel32'); k.OpenProcess.restype = ctypes.c_void_p
+        k.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint]; k.CloseHandle.argtypes = [ctypes.c_void_p]
+        for _ in range(100):
+            h = k.OpenProcess(0x100000, False, pid)  # SYNCHRONIZE
+            if not h: return False
+            running = k.WaitForSingleObject(h, 0) == 258  # WAIT_TIMEOUT
+            k.CloseHandle(h)
+            if not running: return False
+            time.sleep(.02)
+        return True
     for _ in range(100):
         try: os.kill(pid, 0)
         except ProcessLookupError: return False
@@ -157,6 +169,13 @@ def alive(pid):
     return True
 
 
+def force_kill(pid):
+    if os.name == 'nt':
+        subprocess.run(['taskkill', '/F', '/PID', str(pid)], capture_output=True); return
+    try: os.kill(pid, signal.SIGKILL)
+    except ProcessLookupError: pass
+
+
 def wait_file(path):
     for _ in range(100):
         if path.exists() and path.read_text().strip(): return int(path.read_text())
@@ -166,15 +185,16 @@ def wait_file(path):
 
 def test_group_kills_ignoring_grandchild(tmp_path, env):
     m = load(env); pidfile = tmp_path / 'pid'
-    code = "import subprocess,time; subprocess.Popen(['bash','-c', 'trap \"\" TERM; echo $$ > \"$1\"; exec sleep 60', 'bash', " + repr(str(pidfile)) + "]); time.sleep(60)"
+    grandchild = ("import os,signal,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);open(" + repr(str(pidfile))
+                  + ",'w').write(str(os.getpid()));time.sleep(60)")
+    code = "import subprocess,sys,time; subprocess.Popen([sys.executable,'-c'," + repr(grandchild) + "]); time.sleep(60)"
     try:
         assert m.run_in_group([sys.executable, '-c', code], 1) == -1
         pid = wait_file(pidfile)
         assert not alive(pid)
     finally:
         if pidfile.exists():
-            try: os.kill(int(pidfile.read_text()), signal.SIGKILL)
-            except ProcessLookupError: pass
+            force_kill(int(pidfile.read_text()))
 
 
 @pytest.mark.parametrize("sig", [signal.SIGTERM, signal.SIGINT])
@@ -193,8 +213,7 @@ def test_runner_term_kills_child(tmp_path, env, sig, channel):
     finally:
         p.kill() if p.poll() is None else None
         if pidfile.exists():
-            try: os.kill(int(pidfile.read_text()), signal.SIGKILL)
-            except ProcessLookupError: pass
+            force_kill(int(pidfile.read_text()))
 
 
 def test_opencode_cwd_and_error(tmp_path, env, monkeypatch):
@@ -210,7 +229,9 @@ def test_opencode_cwd_and_error(tmp_path, env, monkeypatch):
     assert not (tmp_path / 'run/out/oc-1.md').exists()
     env['FAIL'] = '0'
     assert run(tmp_path, env, 'oc:1').returncode == 0
-    assert (tmp_path / 'run/out/oc-1.md').read_text().strip() == str(tmp_path / 'run/tmp/oc-1')
+    printed = (tmp_path / 'run/out/oc-1.md').read_text().strip()   # the fake's `pwd`: /c/Users/... under Git Bash
+    if os.name == 'nt': printed = subprocess.run(['bash', '-c', 'cygpath -w "$1"', 'bash', printed], capture_output=True, text=True).stdout.strip()
+    assert printed == str(tmp_path / 'run/tmp/oc-1')
 
 
 @pytest.mark.parametrize('url', ['http://example.com', 'file:///tmp/foo', 'ftp://localhost', 'http://127.0.0.1.evil.test'])
@@ -302,7 +323,7 @@ def test_group_exception_cleanup(tmp_path, env, monkeypatch):
 
 def test_relative_runner_uses_absolute_registry_path(tmp_path, env):
     import shlex
-    body = 'case "$1" in /*|-|-c) ;; *) echo "relative helper path" >&2; exit 9;; esac\nexec ' + shlex.quote(sys.executable) + ' "$@"'
+    body = 'case "$1" in /*|[A-Za-z]:*|-|-c) ;; *) echo "relative helper path" >&2; exit 9;; esac\nexec ' + shlex.quote(sys.executable) + ' "$@"'
     env['PATH'] = clean_path(tmp_path, fake_bin(tmp_path, 'python3', body))
     brief = tmp_path / 'brief.md'; brief.write_text('brief')
     p = subprocess.run(['bash', 'scripts/thinktank.sh', str(tmp_path / 'run'), str(brief), '--heads', 'opus:1'],
@@ -353,8 +374,7 @@ def test_command_timeout_kills_descendant(tmp_path, env):
         assert 'TIMEOUT after 1s' in read_log(log) and not alive(wait_file(pidfile))
     finally:
         if pidfile.exists():
-            try: os.kill(int(pidfile.read_text()), signal.SIGKILL)
-            except ProcessLookupError: pass
+            force_kill(int(pidfile.read_text()))
 
 
 @pytest.mark.parametrize('status,want', [(None, True), (0, True), (1, False)])
@@ -417,8 +437,7 @@ def test_agy_exited_wrapper_cleans_pipe_holder(tmp_path, env):
         assert not alive(wait_file(pidfile))
     finally:
         if pidfile.exists():
-            try: os.kill(int(pidfile.read_text()), signal.SIGKILL)
-            except ProcessLookupError: pass
+            force_kill(int(pidfile.read_text()))
 
 
 def test_codex_head_runs_without_the_users_notify_hook(tmp_path, env):
@@ -517,7 +536,8 @@ def test_agy_stream_preserves_large_brief(tmp_path, env, prompt):
     result = run(tmp_path, env, 'gemini', prompt)
     assert result.returncode == 0, result.stdout + result.stderr
     expected = prompt.replace('\r\n', '\n').encode()
-    assert (scratch / 'received').read_bytes() == expected
+    received = (scratch / 'received').read_bytes()
+    assert len(received) == len(expected) and received == expected, 'brief changed on the way'   # no diff of 400 KB
     data = meta(tmp_path, 'gemini')
     assert data['prompt_tok'] == 9 + (len(expected) + 149999) // 150000
     assert data['completion_tok'] == 3 and data['reasoning_tok'] == 2
@@ -1016,7 +1036,7 @@ def test_keeps_tail_of_one_long_final_line(tmp_path, env, newline):
     # Align the diagnostic with the start of the 4,000 retained bytes.
     ending = " model not found" + newline
     tail = "ERROR: ".ljust(4000 - len(ending), "x") + ending
-    log.write_text("x" * 6000 + tail)
+    log.write_bytes(("x" * 6000 + tail).encode())   # bytes: the alignment must not move by a \r on Windows
     assert load({}).failure_class(log, "codex") == "missing_model"
 
 
@@ -1061,3 +1081,84 @@ exit 1
     lines = [line for line in log.read_text().splitlines() if line.startswith("agy result error: ")]
     assert lines == ["agy result error: " + (message + " " + "x" * 6000)[:500]]
     assert head.failure_class(log, "agy") == reason
+
+
+def test_with_timeout_ends_the_tree_and_reports_142(tmp_path, env):
+    """heads.py with-timeout is the runner's timeout on Windows; it behaves the same on every system."""
+    pidfile = tmp_path / 'pid'; record = tmp_path / 'record'
+    grandchild = ("import os,signal,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);open(" + repr(str(pidfile))
+                  + ",'w').write(str(os.getpid()));time.sleep(60)")
+    code = "import subprocess,sys,time; subprocess.Popen([sys.executable,'-c'," + repr(grandchild) + "]); time.sleep(60)"
+    try:
+        p = cli(dict(env, THINKTANK_PGID=str(record)), 'with-timeout', '2', sys.executable, '-c', code)
+        assert p.returncode == 142, p.stderr
+        assert not alive(wait_file(pidfile)) and not record.exists()
+    finally:
+        if pidfile.exists(): force_kill(int(pidfile.read_text()))
+    assert cli(env, 'with-timeout', '5', sys.executable, '-c', 'raise SystemExit(7)').returncode == 7
+    assert cli(env, 'with-timeout', '5', str(tmp_path / 'no-such-program')).returncode == 127
+    for bad in ([], ['5'], ['0', 'x'], ['soon', 'x']):
+        p = cli(env, 'with-timeout', *bad)
+        assert p.returncode == 2 and 'usage:' in p.stderr
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='cmd.exe launchers exist only on Windows')
+def test_cmd_launcher_refuses_cmd_special_characters(tmp_path, env):
+    m = load(env)
+    launcher = tmp_path / 'tool.cmd'; launcher.write_text('@echo ran\n')
+    with pytest.raises(OSError, match='cmd.exe special character'):
+        m.run_in_group([str(tmp_path / 'tool'), '-o', 'C:/R&D/answer.md'], 5)
+    assert m.run_in_group([str(tmp_path / 'tool'), 'model_reasoning_effort="low"', 'notify=[]'], 5,
+                          stdout=subprocess.DEVNULL) == 0
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='the Windows stand-in for the owner and mode check')
+def test_command_heads_only_from_a_registry_inside_the_profile(tmp_path, env, monkeypatch):
+    registry = tmp_path / 'heads.json'
+    registry.write_text(json.dumps({'heads': {'cmd': dict(channel='command', model='m', command=[sys.executable])}}))
+    monkeypatch.setenv('HOME', str(tmp_path / 'profile'))   # the registry is now outside the profile
+    with pytest.raises(ValueError, match='inside your user profile'): load(dict(env, USERPROFILE=str(tmp_path / 'profile'))).registry()
+    monkeypatch.setenv('HOME', str(tmp_path))
+    assert 'cmd' in load(dict(env, USERPROFILE=str(tmp_path))).registry()
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='the ANSI code page and \\r\\n are Windows defaults')
+@pytest.mark.parametrize('script', ['heads.py', 'ledger.py', 'factcheck.py'])
+def test_plain_python_start_is_utf8_and_lf(tmp_path, env, script):
+    """Started without scripts/py (no PYTHONUTF8), a script still reads UTF-8 files and prints \\n line ends."""
+    plain = {k: v for k, v in env.items() if k != 'PYTHONUTF8'}
+    (tmp_path / 'heads.json').write_bytes(json.dumps({'heads': {'мій': None}}, ensure_ascii=False).encode())
+    args = {'heads.py': ['list'], 'ledger.py': ['--stats'], 'factcheck.py': ['available']}[script]
+    p = subprocess.run([sys.executable, os.path.join(SCRIPTS, script), *args], env=plain, capture_output=True)
+    assert b'\r' not in p.stdout and b'UnicodeDecodeError' not in p.stderr, p.stderr
+    if script == 'heads.py':
+        assert p.returncode == 2 and 'мій' in p.stderr.decode('utf-8')   # the invalid name comes back readable
+
+
+def test_folder_uri_is_the_form_agy_writes_itself(env):
+    m = load(env)
+    assert m.folder_uri('F:\\prog\\agy-thinktank', windows=True) == 'file:///f%3A/prog/agy-thinktank'
+    assert m.folder_uri('C:\\Users\\Іван Франко\\agy thinktank', windows=True) == (
+        'file:///c%3A/Users/%D0%86%D0%B2%D0%B0%D0%BD%20%D0%A4%D1%80%D0%B0%D0%BD%D0%BA%D0%BE/agy%20thinktank')
+    assert m.folder_uri('\\\\server\\share\\agy', windows=True) == 'file://server/share/agy'
+    assert m.folder_uri('/Users/a b/agy-thinktank', windows=False) == 'file:///Users/a b/agy-thinktank'
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='file URIs with a drive letter')
+def test_agy_project_uri_forms_on_windows(tmp_path, env):
+    m = load(env); projects = tmp_path / '.gemini/config/projects'; projects.mkdir(parents=True)
+    folder = tmp_path / 'agy folder'
+    assert m.ensure_agy_project('thinktank', [], str(folder))[0] == 'created'
+    entry, = projects.glob('*.json'); data = json.loads(entry.read_text())
+    own = data['projectResources']['resources'][0]['folderUri']
+    drive, rest = str(folder).replace('\\', '/').split(':', 1)
+    assert own == 'file:///' + drive.lower() + '%3A' + rest.replace(' ', '%20') and '\\' not in own
+    assert m.ensure_agy_project('thinktank', [], str(folder))[0] == 'present'
+    # the spellings earlier versions wrote name the same folder: left alone
+    for other in ('file:///' + str(folder).replace('\\', '/').replace(' ', '%20'), 'file://' + str(folder)):
+        data['projectResources']['resources'][0]['folderUri'] = other; entry.write_text(json.dumps(data))
+        assert m.ensure_agy_project('thinktank', [], str(folder))[0] == 'present'
+        assert json.loads(entry.read_text())['projectResources']['resources'][0]['folderUri'] == other
+    data['projectResources']['resources'][0]['folderUri'] = own + '-other'; entry.write_text(json.dumps(data))
+    assert m.ensure_agy_project('thinktank', [], str(folder))[0] == 'repaired'
+    assert json.loads(entry.read_text())['projectResources']['resources'][0]['folderUri'] == own

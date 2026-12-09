@@ -270,7 +270,7 @@ else:
     json.dump({{"args": args, "body": sys.stdin.read() if args[1] != "close" else ""}}, open("gh.json", "w"))
 '''); gh.chmod(0o755)
     r = subprocess.run(["/bin/bash", str(ROOT / ".github/models-check.sh")], cwd=tmp_path,
-                       env=dict(os.environ, PATH=f"{binpath}:{os.environ['PATH']}"), capture_output=True, text=True, timeout=20)
+                       env=dict(os.environ, PATH=f"{binpath}{os.pathsep}{os.environ['PATH']}"), capture_output=True, text=True, timeout=20)
     assert r.returncode == (3 if status == 3 else 0)
     log = tmp_path / "gh.json"
     if action:

@@ -33,6 +33,7 @@ REPO_PATH = re.compile(
 INTERNAL_HEADS = {
     "call", "agy-run", "agy-project", "model", "failure-class", "resolved-model", "fallback",
     "answer-check",  # Runner check for an empty answer or refusal.
+    "with-timeout",  # thinktank.sh on Windows: timeout and process-tree kill.
     "available",  # Wrapped by thinktank.sh --available and factcheck.py available.
 }
 # Every FactCheck dispatcher entry is a user-facing workflow step or diagnostic.

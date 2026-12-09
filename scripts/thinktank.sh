@@ -5,9 +5,13 @@
 # Claude-family heads (opus, sonnet, fable) are launched by Claude via the Agent tool, not here.
 # Writes out/<head>.md and out/<head>.meta.json; prints "THINKTANK DONE ok=N error=M"; exit 0 iff M=0.
 # thinktank.sh --available prints the channels this machine can run, one per line (agent is always there).
+# Windows: runs under Git Bash (the shell Claude Code uses there); python comes from scripts/python.sh, timeouts and
+# process-tree kills from heads.py with-timeout instead of perl and process groups.
 set -u
-HEADS_PY="$(cd "$(dirname "$0")" && pwd)/heads.py"
-[ "${1:-}" = "--available" ] && exec python3 "$HEADS_PY" available
+HERE="$(cd "$(dirname "$0")" && pwd)"
+. "$HERE/python.sh"
+HEADS_PY="$HERE/heads.py"
+[ "${1:-}" = "--available" ] && exec "$TT_PYTHON_EXE" "$HEADS_PY" available
 usage(){ echo 'usage: thinktank.sh <run-dir> <brief.md> [--heads SPEC] [--timeout SEC]' >&2; exit 2; }
 [ $# -ge 2 ] || usage
 RUN="$1"; BRIEF="$2"; shift 2
@@ -37,6 +41,10 @@ for p in "${PARTS[@]}"; do
   for ((i=1; i<=n; i++)); do JOBS+=("$name-$i"); done
 done
 [ ${#JOBS[@]} -gt 0 ] || usage
+short_timeout(){ # <sec> cmd...: no pgid file, used before the run directory exists
+  if [ -n "$TT_WINDOWS" ]; then local t="$1"; shift; THINKTANK_PGID="" python3 "$HEADS_PY" with-timeout "$t" "$@"
+  else perl -e 'alarm shift; exec @ARGV' "$@"; fi
+}
 # Check each chain before launching anything. Exit 3 only when the catalogue rules out every candidate.
 AGY_MODELS=""; NEEDS_AGY=0
 candidate_offered(){
@@ -50,8 +58,8 @@ for name in "${NAMES[@]}"; do
     tried="${tried:+$tried, }$model"
     if [ "$ch" = agy ] && [ "$NEEDS_AGY" -eq 0 ]; then
       NEEDS_AGY=1
-      if AGY_MODELS="$(perl -e 'alarm 60; exec @ARGV' agy models 2>/dev/null)"; then
-        AGY_MODELS="$(cut -f1 <<< "$AGY_MODELS")"
+      if AGY_MODELS="$(short_timeout 60 agy models 2>/dev/null)"; then
+        AGY_MODELS="$(cut -f1 <<< "$AGY_MODELS" | tr -d '\r')"
       else
         AGY_MODELS=""
       fi
@@ -75,14 +83,16 @@ sys.exit(0 if open(sys.argv[1], "rb").read() == open(sys.argv[2], "rb").read() e
 PYBRIEF
   [ $? -eq 0 ] || { echo "run dir already holds a different brief; use a new run dir" >&2; exit 2; }
 fi
-mkdir -p "$RUN/out" "$RUN/log" "$RUN/tmp"; RUN="$(cd "$RUN" && pwd)"
-BRIEF="$(cd "$(dirname "$BRIEF")" && pwd)/$(basename "$BRIEF")"
+# abs_dir: on Windows the C:/... form, which both bash and native programs (python, codex) read
+abs_dir(){ if [ -n "$TT_WINDOWS" ]; then (cd "$1" && pwd -W); else (cd "$1" && pwd); fi; }
+mkdir -p "$RUN/out" "$RUN/log" "$RUN/tmp"; RUN="$(abs_dir "$RUN")"
+BRIEF="$(abs_dir "$(dirname "$BRIEF")")/$(basename "$BRIEF")"
 [ "$BRIEF" = "$RUN/brief.md" ] || cp "$BRIEF" "$RUN/brief.md"
 
-BRIEF_BYTES=$(python3 -c 'import os,sys; print(os.path.getsize(sys.argv[1]))' "$RUN/brief.md")
+BRIEF_BYTES=$(python3 -c 'import os,sys; print(os.path.getsize(sys.argv[1]))' "$RUN/brief.md" | tr -d '\r')
 AGY_READY=0; AGY_MESSAGE=""
 if [ "$NEEDS_AGY" -eq 1 ]; then
-  AGY_MESSAGE=$(python3 "$HEADS_PY" agy-project thinktank "$HOME/.local/share/thinktank/agy-thinktank" 2>&1)
+  AGY_MESSAGE=$(python3 "$HEADS_PY" agy-project thinktank "$TT_HOME/.local/share/thinktank/agy-thinktank" 2>&1)
   [ $? -ne 0 ] || AGY_READY=1
 fi
 
@@ -96,6 +106,10 @@ cleanup(){
     groups+=("$pid")
   done
   [ ${#groups[@]} -gt 0 ] || return 0
+  if [ -n "$TT_WINDOWS" ]; then  # the files hold Windows pids of heads.py with-timeout; its job object dies with it
+    for pid in "${groups[@]}"; do taskkill //T //F //PID "$pid" >/dev/null 2>&1 || :; done
+    return 0
+  fi
   for pid in "${groups[@]}"; do kill -TERM -- "-$pid" 2>/dev/null || :; done
   sleep 1
   for pid in "${groups[@]}"; do kill -KILL -- "-$pid" 2>/dev/null || :; done
@@ -106,6 +120,7 @@ trap 'interrupted=1; exit 143' TERM
 trap '[ "$interrupted" -eq 0 ] || cleanup' EXIT
 
 with_timeout(){ # <sec> cmd...: record the group before allowing the child to launch.
+  if [ -n "$TT_WINDOWS" ]; then python3 "$HEADS_PY" with-timeout "$@"; return; fi
   perl -e 'use POSIX qw(setpgid); my $t = shift; pipe(my $r, my $w) or die "pipe: $!";
     my $pid = fork; die "fork: $!" unless defined $pid;
     if (!$pid) { close $w; setpgid(0, 0); <$r>; close $r; exec @ARGV; exit 127 }
@@ -145,17 +160,18 @@ PY
 codex_tokens(){ # <log> -> "ptok ctok rtok" from the session rollout
   local SID ROLL; SID=$(grep -m1 'session id:' "$1" | sed 's/.*session id: *//')
   [ -n "$SID" ] || { echo "  "; return; }
-  ROLL=$(find "$HOME/.codex/sessions" -name "*$SID.jsonl" 2>/dev/null | head -1)
+  ROLL=$(find "$TT_HOME/.codex/sessions" -name "*$SID.jsonl" 2>/dev/null | head -1)
   [ -n "$ROLL" ] || { echo "  "; return; }
   python3 - "$ROLL" <<'PY'
 import json, sys, re
 last = None
-for line in open(sys.argv[1]):
+for line in open(sys.argv[1], encoding="utf-8", errors="replace"):
     m = re.search(r'"total_token_usage":(\{[^}]*\})', line)
     if m: last = json.loads(m.group(1))
 print(*([last.get(k, "") for k in ("input_tokens", "output_tokens", "reasoning_output_tokens")] if last else ["", "", ""]))
 PY
 }
+codex_tokens_clean(){ codex_tokens "$1" | tr -d '\r'; }
 
 run_head(){
   local head="$1" name="${1%-*}"
@@ -191,6 +207,9 @@ PYDONE
       echo "agy model not found in the live catalogue: $model" > "$LOG"; reason=missing_model
     elif [ "$ch" = opencode ] && [ "$BRIEF_BYTES" -gt 100000 ]; then
       echo "brief too large for argv: $BRIEF_BYTES bytes" > "$LOG"; reason=too_large
+    elif [ "$ch" = opencode ] && [ -n "$TT_WINDOWS" ] && [ "$BRIEF_BYTES" -gt 30000 ]; then
+      # a Windows command line holds 32,767 characters, and OpenCode takes the brief as an argument
+      echo "brief too large for argv: $BRIEF_BYTES bytes (Windows command line limit)" > "$LOG"; reason=too_large
     else
       case "$ch" in
         codex)
@@ -201,7 +220,7 @@ PYDONE
           ( cd "$SCR" && with_timeout "$TIMEOUT" codex exec --skip-git-repo-check -s read-only \
               -m "$model" -c model_reasoning_effort="\"$eff\"" -c 'notify=[]' -o "$answer" - < "$RUN/brief.md" > "$LOG" 2>&1 ) 3<&-
           rc=$?
-          read -r p c r <<< "$(codex_tokens "$LOG")" ;;
+          read -r p c r <<< "$(codex_tokens_clean "$LOG")" ;;
         agy|openrouter|opencode|local|command)
           budget="$TIMEOUT"
           args=(call "$candidate" "$RUN/brief.md" "$OUT" "$LOG" --timeout "$TIMEOUT" --cwd "$SCR")
@@ -209,7 +228,7 @@ PYDONE
             agy) budget=$((TIMEOUT + 60)); args+=(--agy-project thinktank) ;;
             local) budget=$((TIMEOUT * 4 + 60)); args+=(--queue-timeout "$((TIMEOUT * 3))") ;;
           esac
-          tokens=$(with_timeout "$budget" python3 "$HEADS_PY" "${args[@]}" 3<&-)
+          tokens=$(with_timeout "$budget" "$TT_PYTHON_EXE" "$HEADS_PY" "${args[@]}" 3<&-)
           rc=$?
           read -r p c r cost <<< "$tokens" ;;
         *) echo "unknown channel '$ch'" > "$LOG" ;;
@@ -265,6 +284,6 @@ for j in "${JOBS[@]}"; do run_head "$j" & done; wait
 ok=0; err=0
 for j in "${JOBS[@]}"; do
   name="${j%-*}"; read -r ch _ <<< "$(model_of "$name")"; [ "$ch" = "agent" ] && continue
-  if [ "$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["status"])' "$RUN/out/$j.meta.json" 2>/dev/null)" = "ok" ]; then ok=$((ok+1)); else err=$((err+1)); fi
+  if [ "$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["status"])' "$RUN/out/$j.meta.json" 2>/dev/null | tr -d '\r')" = "ok" ]; then ok=$((ok+1)); else err=$((err+1)); fi
 done
 echo "THINKTANK DONE ok=$ok error=$err"; [ $err -eq 0 ]

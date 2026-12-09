@@ -5,15 +5,18 @@ on:
 jobs:
   pytest:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: "1"   # Windows: pytest itself reads and writes UTF-8, as scripts/python.sh sets it for real runs
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install pytest
-      - run: pytest -q tests
+      - run: pip install pytest pytest-timeout
+      # the per-test timeout turns a hang into a named failure instead of a cancelled job
+      - run: pytest -q -rfEs --tb=short --timeout=180 tests

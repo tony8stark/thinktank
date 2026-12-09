@@ -15,7 +15,7 @@ def test_parse_spec_ids_and_efforts():
 
 def test_parse_spec_rejects_unknown_and_agy_effort():
     for bad in ("bogus:1", "gemini@high:1"):
-        r = subprocess.run([sys.executable, "-c", f"import importlib.util as u;s=u.spec_from_file_location('f','{SCRIPT}');"
+        r = subprocess.run([sys.executable, "-c", f"import importlib.util as u;s=u.spec_from_file_location('f',{SCRIPT!r});"
                             f"m=u.module_from_spec(s);s.loader.exec_module(m);m.parse_spec('{bad}')"], capture_output=True)
         assert r.returncode == 2
 
@@ -118,7 +118,7 @@ def _fake_codex(tmp_path, monkeypatch, body):
     b = tmp_path / "bin"; b.mkdir()
     exe = b / "codex"; exe.write_text("#!/bin/bash\nwhile [ $# -gt 0 ]; do [ \"$1\" = -o ] && OUT=\"$2\"; shift; done\n" + body)
     exe.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{b}:{os.environ['PATH']}")
+    monkeypatch.setenv("PATH", f"{b}{os.pathsep}{os.environ['PATH']}")
     run = tmp_path / "run"; run.mkdir()
     (run / "context.md").write_text("ctx\n"); (run / "source.md").write_text("[¶1] The fee is €7.\n\n")
     return str(run)
