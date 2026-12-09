@@ -41,7 +41,9 @@
   .stage svg { display: block; width: 100%; height: auto; overflow: visible; }
   .ink { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
   .paper { fill: var(--bg); }
-  #broth { fill: var(--broth); transition: fill 900ms ease; }
+  #broth, #liquid { fill: var(--broth); transition: fill 900ms ease; }
+  #liquid { opacity: 0.82; }
+  .glint { fill: none; stroke: #fff; stroke-width: 5; stroke-linecap: round; opacity: 0.55; }
   .steam path { fill: none; stroke: #b9b9b4; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 10 14; animation: steam 2.6s linear infinite; opacity: var(--steam, 0.35); transition: opacity 800ms; }
   .steam path:nth-child(2) { animation-duration: 3.3s; animation-delay: -1s; }
   .steam path:nth-child(3) { animation-duration: 2.9s; animation-delay: -2s; }
@@ -57,13 +59,17 @@
   .chip svg { width: 1.15rem; height: 1.15rem; fill: currentColor; flex: none; }
   .chip:nth-child(1) { transform: rotate(-3deg); } .chip:nth-child(2) { transform: rotate(2deg); } .chip:nth-child(3) { transform: rotate(-1deg); } .chip:nth-child(4) { transform: rotate(2.5deg); }
   .chip:hover:not(:disabled) { transform: rotate(0) scale(1.1); }
-  .chip:disabled { opacity: 0.3; cursor: default; text-decoration: line-through; text-decoration-color: var(--beet); }
+  .chip:disabled { cursor: default; color: var(--ink); border-color: #2f8f4e; background: #eef8f0; }
+  .chip:disabled::after { content: ""; width: 0.5rem; height: 0.95rem; margin: 0 0.2rem 0.25rem 0.15rem; border: solid #2f8f4e; border-width: 0 0.24rem 0.24rem 0; border-radius: 2px; transform: rotate(42deg); flex: none; }
   .say { font-family: var(--hand); font-size: 1.45rem; line-height: 1.15; text-align: center; margin: 0.8rem 0 0; min-height: 3.4rem; color: var(--muted); }
   .say.ready { color: var(--beet); font-weight: 700; font-size: 1.75rem; animation: pop 500ms cubic-bezier(.3,1.5,.5,1) both; }
   @keyframes pop { from { opacity: 0; transform: translateY(8px) scale(0.97); } to { opacity: 1; transform: none; } }
   .lid-shake { animation: shake 420ms ease-in-out; transform-box: fill-box; transform-origin: 50% 80%; }
   @keyframes shake { 20% { transform: rotate(-1.6deg); } 50% { transform: rotate(1.4deg) translateY(2px); } 80% { transform: rotate(-0.8deg); } }
-  .bit { fill: var(--bg); animation: pop 400ms both; }
+  .bit { fill: var(--bg); transform-origin: 0 0; animation: swim 6s ease-in-out infinite alternate; }
+  .plop { animation: plop 900ms cubic-bezier(.3,1.3,.5,1) both; }
+  @keyframes plop { from { transform: translateY(-150px); opacity: 0; } 35% { opacity: 1; } to { transform: none; opacity: 1; } }
+  @keyframes swim { 0% { transform: translate(-9px, 5px) rotate(-10deg); } 35% { transform: translate(7px, -9px) rotate(6deg); } 70% { transform: translate(12px, 6px) rotate(14deg); } 100% { transform: translate(-5px, -6px) rotate(-6deg); } }
 
   section { padding: 2.6rem 0; border-top: 1px solid var(--rule); }
   h2 { font-size: 2.5rem; margin: 0 0 1.2rem; }
@@ -121,7 +127,7 @@
   .fine p { margin: 0; color: #3d3d3d; font-size: 0.9375rem; }
   footer { padding: 1.2rem 0 2.5rem; font-size: 0.875rem; color: var(--muted); border-top: 1px solid var(--rule); display: flex; flex-wrap: wrap; gap: 0.4rem 1.6rem; }
   @media (max-width: 560px) { .need li { grid-template-columns: 1fr; } .asks li:nth-child(even) { margin-left: 0; } }
-  @media (prefers-reduced-motion: reduce) { .steam path, .flame, .lid-shake, .say.ready, .bit { animation: none !important; } * { transition-duration: 1ms !important; } html { scroll-behavior: auto; } }
+  @media (prefers-reduced-motion: reduce) { .steam path, .flame, .lid-shake, .say.ready, .bit, .plop { animation: none !important; } * { transition-duration: 1ms !important; } html { scroll-behavior: auto; } }
 </style>
 </head>
 <body>
@@ -159,11 +165,15 @@
           <path class="ink paper" d="M70 172 L84 322 C86 344, 110 352, 200 352 C290 352, 314 344, 316 322 L330 172"/>
           <path class="ink" d="M68 196 C40 190, 30 214, 46 226 C54 232, 64 230, 72 226"/>
           <path class="ink" d="M332 196 C360 190, 370 214, 354 226 C346 232, 336 230, 328 226"/>
-          <path class="ink" d="M104 250 C108 290, 112 312, 122 326" opacity="0.35"/>
+          <path id="liquid" d="M74 192 L86 321 C88 341, 111 349, 200 349 C289 349, 312 341, 314 321 L326 192 Z"/>
+          <path class="ink" d="M70 172 L84 322 C86 344, 110 352, 200 352 C290 352, 314 344, 316 322 L330 172"/>
+        </g>
+        <g id="bits"></g>
+        <g filter="url(#wobble)">
+          <path class="glint" d="M102 232 C105 272, 109 300, 118 320"/>
           <ellipse class="ink paper" cx="200" cy="172" rx="132" ry="36"/>
         </g>
         <ellipse id="broth" cx="200" cy="175" rx="116" ry="27"/>
-        <g id="bits"></g>
         <g filter="url(#wobble)"><ellipse class="ink" cx="200" cy="175" rx="116" ry="27" stroke-width="2" opacity="0.55"/></g>
       </g>
       <g filter="url(#wobble)">
@@ -366,17 +376,19 @@
   const NS = "http://www.w3.org/2000/svg";
   const BROTH = ["#e3ecec", "#dba3ac", "#c4576d", "#a12443", "#8f1436"];
   const SAY = ["", "Перший пішов. Поки що віри йому нуль.", "Двоє варяться. Збреше один, другий його видасть.", "Троє в справі. Докинь четвертого для гостроти.", "Борщ готовий. У звіті видно, хто фантазер."];
-  const SPOT = [[128, 164], [178, 178], [228, 164], [270, 178]];
+  const SPOT = [[150, 250], [196, 300], [238, 246], [268, 296]];
   let n = 0;
   document.querySelectorAll(".chip").forEach((b) => b.addEventListener("click", () => {
     if (b.disabled) return;
     b.disabled = true; n++;
-    $("broth").style.fill = BROTH[n];
+    $("potBody").style.setProperty("--broth", BROTH[n]);
     $("steam").style.setProperty("--steam", String(0.35 + n * 0.16));
-    const t = document.createElementNS(NS, "use"), at = SPOT[n - 1];
-    t.setAttribute("href", "#i-" + b.dataset.i); t.setAttribute("x", at[0] - 11); t.setAttribute("y", at[1] - 11);
-    t.setAttribute("width", 22); t.setAttribute("height", 22); t.setAttribute("class", "bit");
-    $("bits").appendChild(t);
+    const g = document.createElementNS(NS, "g"), t = document.createElementNS(NS, "use"), at = SPOT[n - 1];
+    t.setAttribute("href", "#i-" + b.dataset.i); t.setAttribute("x", -16); t.setAttribute("y", -16);
+    t.setAttribute("width", 32); t.setAttribute("height", 32); t.setAttribute("class", "bit");
+    t.style.animationDuration = (5 + n * 0.9) + "s"; t.style.animationDelay = (-n * 1.7) + "s";
+    const w = document.createElementNS(NS, "g"); w.setAttribute("transform", "translate(" + at[0] + " " + at[1] + ")");
+    g.setAttribute("class", "plop"); g.appendChild(t); w.appendChild(g); $("bits").appendChild(w);
     const pot = $("potBody"); pot.classList.remove("lid-shake"); void pot.getBoundingClientRect(); pot.classList.add("lid-shake");
     const s = $("say"); s.textContent = SAY[n]; s.classList.toggle("ready", n === 4);
   }));
