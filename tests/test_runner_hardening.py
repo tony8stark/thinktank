@@ -1036,7 +1036,7 @@ def test_keeps_tail_of_one_long_final_line(tmp_path, env, newline):
     # Align the diagnostic with the start of the 4,000 retained bytes.
     ending = " model not found" + newline
     tail = "ERROR: ".ljust(4000 - len(ending), "x") + ending
-    log.write_text("x" * 6000 + tail)
+    log.write_bytes(("x" * 6000 + tail).encode())   # bytes: the alignment must not move by a \r on Windows
     assert load({}).failure_class(log, "codex") == "missing_model"
 
 

@@ -10,3 +10,6 @@ py -3 --version; echo rc=$?
 echo "HOME default: $(env -u HOME bash -c 'echo $HOME')  USERPROFILE=$USERPROFILE"
 bash scripts/py heads.py available
 uname -s
+d2=$(mktemp -d); echo x > "$d2/.local"
+python -c "import os,sys; p=sys.argv[1]; print(repr(p)); os.makedirs(p, exist_ok=True); print('made', os.path.isdir(p))" "$d2/.local/share/thinktank/agy" ; echo rc=$?
+python -c "import os,sys; p=os.path.abspath(sys.argv[1]); print(repr(p)); os.makedirs(p, exist_ok=True); print('made', os.path.isdir(p))" "$(cygpath -w "$d2")\\.local\\share\\x" ; echo rc=$?
