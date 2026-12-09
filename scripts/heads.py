@@ -20,6 +20,7 @@
                                     run agy with a post-answer hang guard
   agy-project <name> <folder> [--grant G ...]
                                     create or repair an agy project with exactly these grants
+  with-timeout <seconds> command... run a command, end its whole process tree after the time (exit 142); thinktank.sh on Windows
   update-check                      one line when a newer plugin version is out, else nothing; always exits 0
 
 Registry: heads.json next to this script, merged with ~/.config/thinktank/heads.json (or $THINKTANK_HEADS):
@@ -27,7 +28,11 @@ same shape, a user entry replaces the default of that name, a null entry removes
 OpenRouter needs OPENROUTER_API_KEY in the environment. OpenCode needs the `opencode` CLI with a provider set up."""
 import sys, os, json, shutil, subprocess, signal, time, urllib.request, urllib.error
 import argparse, re, tempfile, uuid, glob, urllib.parse
-import ipaddress, math, hashlib, fcntl, threading, queue, socket
+import ipaddress, math, hashlib, threading, queue, socket
+
+WINDOWS = os.name == "nt"
+if WINDOWS: import msvcrt
+else: import fcntl
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG_DIR = os.path.expanduser("~/.config/thinktank")   # not XDG_CONFIG_HOME: registries written before 1.7 live here
@@ -49,6 +54,104 @@ UPDATE_OFF = ("THINKTANK_NO_UPDATE_CHECK", "DISABLE_UPDATES", "CLAUDE_CODE_DISAB
 
 class RegistryError(ValueError):
     pass
+
+
+def lock_file(f, block=True):
+    """Exclusive lock on an open file (object or descriptor), held until unlock_file or close. Without block, a taken
+    lock raises BlockingIOError. Windows locks the first byte with msvcrt, POSIX uses flock."""
+    fd = f if isinstance(f, int) else f.fileno()
+    if not WINDOWS:
+        fcntl.flock(fd, fcntl.LOCK_EX | (0 if block else fcntl.LOCK_NB)); return
+    while True:
+        os.lseek(fd, 0, os.SEEK_SET)
+        try: msvcrt.locking(fd, msvcrt.LK_NBLCK, 1); return
+        except OSError:
+            if not block: raise BlockingIOError("lock is taken") from None
+            time.sleep(.05)
+
+
+def unlock_file(f):
+    fd = f if isinstance(f, int) else f.fileno()
+    if not WINDOWS: fcntl.flock(fd, fcntl.LOCK_UN); return
+    os.lseek(fd, 0, os.SEEK_SET)
+    try: msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+    except OSError: pass
+
+
+def win_job(p):
+    """Windows: put the process into a new job object, so that its whole tree can be ended at once and ends by itself
+    when this process dies. Returns the job handle, or None when the job could not be made (taskkill is the fallback)."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        class Basic(ctypes.Structure):
+            _fields_ = [("PerProcessUserTimeLimit", ctypes.c_int64), ("PerJobUserTimeLimit", ctypes.c_int64),
+                        ("LimitFlags", wintypes.DWORD), ("MinimumWorkingSetSize", ctypes.c_size_t),
+                        ("MaximumWorkingSetSize", ctypes.c_size_t), ("ActiveProcessLimit", wintypes.DWORD),
+                        ("Affinity", ctypes.c_size_t), ("PriorityClass", wintypes.DWORD), ("SchedulingClass", wintypes.DWORD)]
+        class Extended(ctypes.Structure):
+            _fields_ = [("BasicLimitInformation", Basic), ("IoInfo", ctypes.c_uint64 * 6),
+                        ("ProcessMemoryLimit", ctypes.c_size_t), ("JobMemoryLimit", ctypes.c_size_t),
+                        ("PeakProcessMemoryUsed", ctypes.c_size_t), ("PeakJobMemoryUsed", ctypes.c_size_t)]
+        k.CreateJobObjectW.restype = wintypes.HANDLE
+        k.CreateJobObjectW.argtypes = [wintypes.LPVOID, wintypes.LPCWSTR]
+        k.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, wintypes.LPVOID, wintypes.DWORD]
+        k.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+        k.CloseHandle.argtypes = [wintypes.HANDLE]
+        job = k.CreateJobObjectW(None, None)
+        if not job: return None
+        info = Extended(); info.BasicLimitInformation.LimitFlags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        k.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info))  # JobObjectExtendedLimitInformation
+        if not k.AssignProcessToJobObject(job, int(p._handle)):
+            k.CloseHandle(job); return None
+        return job
+    except Exception:
+        return None
+
+
+def spawn_group(cmd, **popen_kwargs):
+    """Start cmd so that kill_tree can end it with every descendant: a new session on POSIX, a job object on Windows.
+    Windows also resolves the program through PATH and PATHEXT, because npm installs CLIs as `name.cmd`."""
+    if not WINDOWS: return subprocess.Popen(cmd, start_new_session=True, **popen_kwargs)
+    cmd = list(cmd)
+    found = shutil.which(cmd[0])
+    if found: cmd[0] = found
+    p = subprocess.Popen(cmd, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP, **popen_kwargs)
+    p.thinktank_job = win_job(p)
+    return p
+
+
+def kill_tree(p):
+    """End the process and its descendants, then reap it."""
+    if WINDOWS:
+        job = getattr(p, "thinktank_job", None)
+        if job:
+            import ctypes
+            from ctypes import wintypes
+            k = ctypes.WinDLL("kernel32")
+            k.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
+            k.TerminateJobObject(job, 1)
+        else:
+            try:
+                subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], stdin=subprocess.DEVNULL,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+            except (OSError, subprocess.SubprocessError): pass
+            try: p.kill()
+            except OSError: pass
+    else:
+        try: os.killpg(p.pid, signal.SIGTERM)
+        except (ProcessLookupError, PermissionError): pass
+        time.sleep(.2)
+        try: os.killpg(p.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError): pass
+    p.wait()
+
+
+def win_argv(cmd):
+    """Windows: the program resolved through PATH and PATHEXT (subprocess alone does not find `name.cmd`)."""
+    found = shutil.which(cmd[0]) if WINDOWS else None
+    return [found, *cmd[1:]] if found else list(cmd)
 
 
 def local_url_problem(url, allow_lan_http=False):
@@ -144,6 +247,7 @@ def validate_head(name, h, path):
 
 def check_command_file(path, data):
     if any(isinstance(h, dict) and h.get("channel") == "command" for h in data["heads"].values()):
+        if WINDOWS: return  # no POSIX owner or mode bits: the file sits in the user's profile, guarded by its ACL
         st = os.stat(path)
         if st.st_uid != os.getuid() or st.st_mode & 0o022:
             raise RegistryError(f"{path}: refusing command heads: the file must be owned by you and not writable by others")
@@ -368,17 +472,11 @@ def ensure_agy_project(name, grants, folder):
 
 
 def run_in_group(cmd, timeout, **popen_kwargs):
-    """Run in a new session; return exit code or -1 on timeout, killing descendants on timeout or exception."""
-    p = subprocess.Popen(cmd, start_new_session=True, **popen_kwargs)
+    """Run in a new session (a job object on Windows); return exit code or -1 on timeout, killing descendants on timeout or exception."""
+    p = spawn_group(cmd, **popen_kwargs)
     pgfile = os.environ.get("THINKTANK_PGID")
     pgfile = pgfile + ".child" if pgfile else None
-    def kill_group():
-        try: os.killpg(p.pid, signal.SIGTERM)
-        except (ProcessLookupError, PermissionError): pass
-        time.sleep(.2)
-        try: os.killpg(p.pid, signal.SIGKILL)
-        except (ProcessLookupError, PermissionError): pass
-        p.wait()
+    def kill_group(): kill_tree(p)
     try:
         if pgfile:
             with open(pgfile, "w") as f: f.write(str(p.pid) + "\n")
@@ -493,7 +591,7 @@ def write_head(name, patch, path):
     fd, tmp = tempfile.mkstemp(prefix=".heads-", dir=os.path.dirname(path))
     try:
         with os.fdopen(fd, "w") as f:
-            os.fchmod(f.fileno(), mode)
+            if not WINDOWS: os.fchmod(f.fileno(), mode)
             json.dump(data, f, indent=2); f.write("\n")
         os.replace(tmp, path)
     finally:
@@ -514,9 +612,11 @@ def set_head(name, value):
     path = os.path.realpath(USER_REGISTRY)
     try:
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        lock = os.open(os.path.dirname(path), os.O_RDONLY)
+        # POSIX locks the directory itself; Windows cannot open a directory, so it locks a file in it
+        lock = (os.open(os.path.join(os.path.dirname(path), ".heads.lock"), os.O_RDWR | os.O_CREAT) if WINDOWS
+                else os.open(os.path.dirname(path), os.O_RDONLY))
         try:
-            fcntl.flock(lock, fcntl.LOCK_EX)
+            lock_file(lock)
             write_head(name, patch, path)
         finally: os.close(lock)
     except (OSError, ValueError) as e:
@@ -569,7 +669,7 @@ def call_openrouter(h, prompt, out, logf, timeout, web=False, effort=None):
 def opencode_major():
     """Major version of the opencode CLI on PATH, or None when it cannot be read."""
     try:
-        r = subprocess.run(["opencode", "--version"], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
+        r = subprocess.run(win_argv(["opencode", "--version"]), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
     except (OSError, subprocess.TimeoutExpired): return None
     m = re.search(r"(\d+)\.\d+\.\d+", r.stdout)  # "1.19.5" (v1) or "opencode v2.1.4" (v2)
     return int(m.group(1)) if r.returncode == 0 and m else None
@@ -650,7 +750,7 @@ def agy_stream_lines(prompt):
 
 def agy_stream_supported():
     try:
-        result = subprocess.run(["agy", "--help"], stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
+        result = subprocess.run(win_argv(["agy", "--help"]), stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
         return result.returncode == 0 and b"--input-format" in result.stdout + result.stderr
     except (OSError, subprocess.SubprocessError):
         return False
@@ -668,7 +768,7 @@ def run_agy(cmd, timeout, logf, cwd, grace=None, *, stdin=None, result_count=Non
         try: grace = float(os.environ.get("THINKTANK_AGY_GRACE", "30"))
         except ValueError: grace = 30
     grace = max(0, grace)
-    p = subprocess.Popen(cmd, start_new_session=True, stdin=subprocess.DEVNULL if stdin is None else stdin,
+    p = spawn_group(cmd, stdin=subprocess.DEVNULL if stdin is None else stdin,
                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace", cwd=cwd)
     pgfile = os.environ.get("THINKTANK_PGID")
     pgfile = pgfile + ".child" if pgfile else None
@@ -680,13 +780,7 @@ def run_agy(cmd, timeout, logf, cwd, grace=None, *, stdin=None, result_count=Non
             stream.close(); events.put((kind, None))
     threads = [threading.Thread(target=reader, args=(stream, kind), daemon=True)
                for stream, kind in ((p.stdout, "out"), (p.stderr, "err"))]
-    def kill_group():
-        try: os.killpg(p.pid, signal.SIGTERM)
-        except (ProcessLookupError, PermissionError): pass
-        time.sleep(.2)
-        try: os.killpg(p.pid, signal.SIGKILL)
-        except (ProcessLookupError, PermissionError): pass
-        p.wait()
+    def kill_group(): kill_tree(p)
     raw = []; ended = set(); answer_deadline = None; results = 0
     deadline = time.monotonic() + timeout
     stopped = None; stopped_at = None
@@ -876,7 +970,7 @@ def call_local(h, prompt, out, logf, timeout, web=False, effort=None, cwd=None, 
         while slot is None:
             for i in range(h.get("parallel", 1)):
                 f = open(os.path.join(lockdir, f"{key}.{i}"), "a")
-                try: fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                try: lock_file(f, block=False)
                 except BlockingIOError: f.close(); continue
                 slot = f; break
             elapsed = time.monotonic() - start
@@ -958,7 +1052,7 @@ def call_local(h, prompt, out, logf, timeout, web=False, effort=None, cwd=None, 
     except (ValueError, TypeError): return fail("invalid local response")
     finally:
         if slot is not None:
-            fcntl.flock(slot, fcntl.LOCK_UN); slot.close()
+            unlock_file(slot); slot.close()
 
 
 def call_command(h, prompt, out, logf, timeout, web=False, effort=None, cwd=None):
@@ -1025,7 +1119,7 @@ def latest_version():
 
     os.makedirs(base, exist_ok=True)
     with open(cache + ".lock", "a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        lock_file(lock)
         try:
             with open(cache) as f: seen = json.load(f)
             known, age = seen.get("latest"), time.time() - seen["checked"]
@@ -1142,6 +1236,25 @@ def _main(a):
         if args.timeout <= 0 or not argv: parser.error("positive timeout and command required")
         with open(args.log, "w") as lf: rc, _ = run_agy(argv, args.timeout, lf, args.cwd)
         return 124 if rc == -1 else rc
+    if cmd == "with-timeout":
+        # thinktank.sh on Windows, where perl cannot make a process group that native programs obey
+        if len(a) < 3 or not re.fullmatch(r"[1-9][0-9]*", a[1]):
+            raise RegistryError("usage: heads.py with-timeout <seconds> command...")
+        pidfile = os.environ.pop("THINKTANK_PGID", None)  # ours: a heads.py below must not write its own .child
+        try: p = spawn_group(a[2:])
+        except OSError as e: print(f"cannot start {a[2]}: {e}", file=sys.stderr); return 127
+        try:
+            if pidfile:
+                with open(pidfile, "w") as f: f.write(str(os.getpid()) + "\n")
+            try: return p.wait(timeout=int(a[1]))
+            except subprocess.TimeoutExpired:
+                kill_tree(p); return 142
+        except BaseException:
+            kill_tree(p); raise
+        finally:
+            if pidfile:
+                try: os.unlink(pidfile)
+                except OSError: pass
     if cmd == "available":
         try: registry()
         except RegistryError as e: print(f"warning: {e}", file=sys.stderr)
@@ -1198,6 +1311,8 @@ def _main(a):
 
 
 def main(a):
+    if WINDOWS:  # bash reads these lines: no \r\n, and UTF-8 whatever the console code page is
+        for stream in (sys.stdout, sys.stderr): stream.reconfigure(encoding="utf-8", errors="replace", newline="\n")
     try: return _main(a)
     except RegistryError as e:
         print(e, file=sys.stderr); return 2

@@ -1,0 +1,10 @@
+#!/bin/bash
+# py <script.py> [args...]: run a script of this directory with a working Python 3 on macOS, Linux and Windows
+# (Git Bash). The skills call every Python script through this, because the interpreter's name differs per system.
+HERE="$(cd "$(dirname "$0")" && pwd)"
+. "$HERE/python.sh"
+[ $# -ge 1 ] || { echo 'usage: py <script.py> [args...]' >&2; exit 2; }
+script="$1"; shift
+case "$script" in */*|*\\*) echo "py: name a script of the scripts directory, not a path" >&2; exit 2 ;; esac
+[ -f "$HERE/$script" ] || { echo "py: no such script: $script" >&2; exit 2; }
+python3 "$HERE/$script" "$@"

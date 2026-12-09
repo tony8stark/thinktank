@@ -1,0 +1,70 @@
+"""Windows support for the suite. Nothing here runs on macOS or Linux.
+
+The tests were written for POSIX: fake CLIs are scripts with a shebang, runners are started as `bash <script>`, a
+temp HOME isolates the user's files. On Windows (CI: windows-latest, with Git for Windows) the same tests run through
+four adapters, so that their bodies stay the same on every system:
+- `bash` and `/bin/bash` as a program name mean Git Bash, never C:\\Windows\\System32\\bash.exe (WSL);
+- an environment with HOME also gets USERPROFILE, which is what Python's expanduser reads there;
+- making a shebang script executable (Path.chmod with an x bit) also writes `<name>.cmd` next to it, which is what
+  Windows can start and what shutil.which finds;
+- PYTHONUTF8 is set for child processes, as scripts/python.sh sets it for real runs.
+A test that checks POSIX-only behaviour (signals, process groups, file modes, symlinks) is skipped with its reason
+in WINDOWS_SKIPS below."""
+import os, pathlib, shutil, subprocess, sys
+
+import pytest
+
+WINDOWS = os.name == "nt"
+
+
+def git_bash():
+    git = shutil.which("git")
+    roots = [os.path.dirname(os.path.dirname(git))] if git else []
+    roots += [os.path.join(os.environ.get(v, ""), "Git") for v in ("ProgramFiles", "ProgramW6432", "LOCALAPPDATA")]
+    for root in roots:
+        exe = os.path.join(root, "bin", "bash.exe")
+        if os.path.isfile(exe): return exe
+    raise RuntimeError("Git for Windows (Git Bash) not found")
+
+
+# test id fragment -> why it cannot hold on Windows
+WINDOWS_SKIPS = {}
+
+if WINDOWS:
+    GIT_BASH = git_bash()
+    os.environ["PYTHONUTF8"] = "1"
+    os.environ.setdefault("HOME", os.path.expanduser("~"))
+
+    class Popen(subprocess.Popen):
+        def __init__(self, args, *a, **kw):
+            if isinstance(args, (list, tuple)) and args and str(args[0]) in ("bash", "/bin/bash"):
+                args = [GIT_BASH, *args[1:]]
+            env = kw.get("env")
+            if env is not None and "HOME" in env:
+                kw["env"] = {**env, "USERPROFILE": env["HOME"]}
+            super().__init__(args, *a, **kw)
+    subprocess.Popen = Popen
+
+    _chmod = pathlib.Path.chmod
+    def chmod(self, mode, **kw):
+        if mode & 0o111 and self.is_file():
+            with open(self, "rb") as f: first = f.readline().decode("utf-8", "replace").strip()
+            if first.startswith("#!"):
+                interpreter = GIT_BASH if first.endswith(("bash", "sh")) else first[2:].strip()
+                self.with_name(self.name + ".cmd").write_text(f'@"{interpreter}" "%~dp0{self.name}" %*\n')
+        return _chmod(self, mode, **kw)
+    pathlib.Path.chmod = chmod
+
+    _setenv = pytest.MonkeyPatch.setenv
+    def setenv(self, name, value, prepend=None):
+        if name == "HOME": _setenv(self, "USERPROFILE", value)
+        return _setenv(self, name, value, prepend)
+    pytest.MonkeyPatch.setenv = setenv
+
+
+def pytest_collection_modifyitems(config, items):
+    if not WINDOWS: return
+    for item in items:
+        for fragment, reason in WINDOWS_SKIPS.items():
+            if fragment in item.nodeid:
+                item.add_marker(pytest.mark.skip(reason="Windows: " + reason)); break

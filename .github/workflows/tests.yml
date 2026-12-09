@@ -16,4 +16,4 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install pytest
-      - run: pytest -q tests
+      - run: pytest -q -rs --tb=short tests

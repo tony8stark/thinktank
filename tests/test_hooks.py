@@ -20,8 +20,10 @@ REMINDER = (
 def test_registered_hook_is_executable():
     config = json.loads((ROOT / "hooks/hooks.json").read_text())
     hook, = config["hooks"]["UserPromptSubmit"][0]["hooks"]
-    assert hook == {"type": "command", "command": '"${CLAUDE_PLUGIN_ROOT}/hooks/thinktank-check.sh"'}
-    assert HOOK.is_file() and os.access(HOOK, os.X_OK)
+    # `bash <script>`: Claude Code on Windows runs hook commands in Git Bash, where the executable bit and the
+    # shebang of a checked-out file are not something to rely on
+    assert hook == {"type": "command", "command": 'bash "${CLAUDE_PLUGIN_ROOT}/hooks/thinktank-check.sh"'}
+    assert HOOK.is_file() and (os.name == "nt" or os.access(HOOK, os.X_OK))
 
 
 @pytest.mark.parametrize("xdg", [None, "", "config dir"])
@@ -38,7 +40,7 @@ def test_reminder_round_trip(tmp_path, xdg):
 
     def check_hook(expected):
         for stdin in (subprocess.DEVNULL, subprocess.PIPE):
-            with subprocess.Popen([HOOK], env=env, stdin=stdin,
+            with subprocess.Popen(["bash", HOOK], env=env, stdin=stdin,
                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as p:
                 try:
                     assert p.wait(timeout=3) == 0
@@ -65,10 +67,10 @@ def test_old_switch_file_is_ignored_and_removed(tmp_path):
     env = {**os.environ, "HOME": str(tmp_path)}
     old = tmp_path / ".config/thinktank/reminder"
     old.parent.mkdir(parents=True); old.write_text("")
-    p = subprocess.run([HOOK], env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5)
+    p = subprocess.run(["bash", HOOK], env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5)
     assert (p.returncode, p.stdout) == (0, REMINDER)
     p = subprocess.run([sys.executable, ROOT / "scripts/heads.py", "reminder", "off"],
                        env=env, capture_output=True, text=True, timeout=5)
     assert p.stdout == "reminder: off\n" and not old.exists()
-    p = subprocess.run([HOOK], env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5)
+    p = subprocess.run(["bash", HOOK], env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=5)
     assert (p.returncode, p.stdout) == (0, "")

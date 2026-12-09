@@ -50,7 +50,7 @@ class Repo:
 
     def run(self, **env):
         return subprocess.run(["bash", str(SRC)], cwd=self.root, capture_output=True, text=True,
-                              env=dict(os.environ, PATH=f"{self.bin}:{os.environ['PATH']}", FAKE_LOG=str(self.log), **env))
+                              env=dict(os.environ, PATH=f"{self.bin}{os.pathsep}{os.environ['PATH']}", FAKE_LOG=str(self.log), **env))
 
 
 @pytest.fixture

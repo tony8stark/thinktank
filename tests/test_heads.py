@@ -22,6 +22,13 @@ def fake_bin(tmp_path, name, body):
 
 def clean_path(tmp_path, *extra):
     """PATH with only the fakes plus the basics, so a real codex/agy/opencode on this machine never leaks in."""
+    if os.name == "nt":
+        # No symlink farm there (a linked python.exe does not start): the interpreter's directory, Git Bash's tools and
+        # System32 instead. CI runners have no codex, agy or opencode installed, so nothing real leaks in.
+        from conftest import GIT_BASH
+        git = os.path.dirname(os.path.dirname(GIT_BASH))
+        return os.pathsep.join([*extra, os.path.dirname(sys.executable), os.path.join(git, "usr", "bin"),
+                                os.path.join(git, "bin"), os.path.join(os.environ["SystemRoot"], "System32")])
     d = tmp_path / "sys"; d.mkdir(exist_ok=True)
     for b in ("python3", "bash", "perl", "env", "cat", "cut", "tr", "grep", "seq", "date", "mkdir", "cp", "mv", "rm",
               "dirname", "basename", "sed", "head", "find", "sleep"):
@@ -110,7 +117,7 @@ def opencode_answer(m, tmp_path, web, prompt="hi", timeout=10):
 
 
 def test_opencode_v1_denies_tools_through_opencode_permission(tmp_path, monkeypatch):
-    monkeypatch.setenv("PATH", fake_opencode(tmp_path, "1.19.5") + ":" + os.environ["PATH"])
+    monkeypatch.setenv("PATH", fake_opencode(tmp_path, "1.19.5") + os.pathsep + os.environ["PATH"])
     m = load({"THINKTANK_HEADS": str(tmp_path / "none.json")})
     status, seen, _ = opencode_answer(m, tmp_path, web=True)
     assert status == "ok" and seen["argv"] == ["run", "--model", "ollama/gemma", "hi"]
@@ -122,7 +129,7 @@ def test_opencode_v1_denies_tools_through_opencode_permission(tmp_path, monkeypa
 def test_opencode_v2_denies_tools_through_config_on_a_private_server(tmp_path, monkeypatch):
     # live check 2026-10-29, OpenCode v2.1.4: OPENCODE_PERMISSION was ignored and the head wrote files and ran shell;
     # these rules on a --standalone server removed every tool even when the user's global config allowed all
-    monkeypatch.setenv("PATH", fake_opencode(tmp_path, "opencode v2.1.4") + ":" + os.environ["PATH"])
+    monkeypatch.setenv("PATH", fake_opencode(tmp_path, "opencode v2.1.4") + os.pathsep + os.environ["PATH"])
     m = load({"THINKTANK_HEADS": str(tmp_path / "none.json")})
     status, seen, _ = opencode_answer(m, tmp_path, web=False)
     assert status == "ok" and seen["argv"] == ["run", "--standalone", "--model", "ollama/gemma", "hi"]
@@ -135,14 +142,14 @@ def test_opencode_v2_denies_tools_through_config_on_a_private_server(tmp_path, m
 
 @pytest.mark.parametrize("version", ["opencode v3.0.0", "dev build", ""])
 def test_opencode_unknown_version_is_refused(tmp_path, monkeypatch, version):
-    monkeypatch.setenv("PATH", fake_opencode(tmp_path, version) + ":" + os.environ["PATH"])
+    monkeypatch.setenv("PATH", fake_opencode(tmp_path, version) + os.pathsep + os.environ["PATH"])
     m = load({"THINKTANK_HEADS": str(tmp_path / "none.json")})
     status, seen, log = opencode_answer(m, tmp_path, web=False)
     assert status == "error" and seen is None and "unknown OpenCode version" in log
 
 
 def test_opencode_call_times_out(tmp_path, monkeypatch):
-    monkeypatch.setenv("PATH", fake_opencode(tmp_path, "opencode v2.1.4") + ":" + os.environ["PATH"])
+    monkeypatch.setenv("PATH", fake_opencode(tmp_path, "opencode v2.1.4") + os.pathsep + os.environ["PATH"])
     m = load({"THINKTANK_HEADS": str(tmp_path / "none.json")})
     status, seen, log = opencode_answer(m, tmp_path, web=False, prompt="SLEEP", timeout=1)
     assert status == "error" and seen is None and "TIMEOUT" in log

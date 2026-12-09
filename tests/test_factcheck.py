@@ -118,7 +118,7 @@ def _fake_codex(tmp_path, monkeypatch, body):
     b = tmp_path / "bin"; b.mkdir()
     exe = b / "codex"; exe.write_text("#!/bin/bash\nwhile [ $# -gt 0 ]; do [ \"$1\" = -o ] && OUT=\"$2\"; shift; done\n" + body)
     exe.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{b}:{os.environ['PATH']}")
+    monkeypatch.setenv("PATH", f"{b}{os.pathsep}{os.environ['PATH']}")
     run = tmp_path / "run"; run.mkdir()
     (run / "context.md").write_text("ctx\n"); (run / "source.md").write_text("[¶1] The fee is €7.\n\n")
     return str(run)
