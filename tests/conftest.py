@@ -28,7 +28,15 @@ def git_bash():
 
 
 # test id fragment -> why it cannot hold on Windows
-WINDOWS_SKIPS = {}
+MODES = "POSIX owner and mode bits; on Windows the registry file is guarded by the ACL of the user's profile"
+WINDOWS_SKIPS = {
+    "test_runner_term_kills_child": "POSIX signals sent to the runner; what a stopped run leaves behind is on the manual checklist",
+    "test_weekly_check": ".github/models-check.sh runs only in the Linux workflow",
+    "test_set_create_replace_preserve_mode_order_and_model": MODES,
+    "test_set_symlink_survives": MODES,
+    "test_command_registry_security": MODES,
+    "test_set_will_not_launder_an_untrusted_command_file": MODES,
+}
 
 if WINDOWS:
     GIT_BASH = git_bash()
@@ -79,3 +87,17 @@ def pytest_collection_modifyitems(config, items):
         for fragment, reason in WINDOWS_SKIPS.items():
             if fragment in item.nodeid:
                 item.add_marker(pytest.mark.skip(reason="Windows: " + reason)); break
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    """A failed test shows the head logs it left in its temp directory: CI is the only place Windows runs."""
+    outcome = yield
+    report = outcome.get_result()
+    tmp = item.funcargs.get("tmp_path") if hasattr(item, "funcargs") else None
+    if report.when != "call" or not report.failed or tmp is None: return
+    parts = []
+    for path in sorted(tmp.rglob("*.log"))[:12]:
+        try: parts.append(f"--- {path.relative_to(tmp)}\n" + path.read_bytes()[-1500:].decode("utf-8", "replace"))
+        except OSError: pass
+    if parts: report.sections.append(("logs in tmp_path", "\n".join(parts)))

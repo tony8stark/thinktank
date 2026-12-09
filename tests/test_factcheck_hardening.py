@@ -392,7 +392,7 @@ def test_missing_cwd_is_job_error(fc, tmp_path, monkeypatch):
         return original(cmd, stdin, logf, cwd, timeout)
     monkeypatch.setattr(fc, "run_codex", gone)
     assert fc.run_head(str(run), dict(hs[0], job="sol-1"), 1).startswith("error")
-    assert "FileNotFoundError" in (run / "log/sol-1.log").read_text()
+    assert ("NotADirectoryError" if os.name == "nt" else "FileNotFoundError") in (run / "log/sol-1.log").read_text()
 
 
 @pytest.mark.parametrize("response", [[], {"response": 123}, {"response": "yes", "usage": []}])

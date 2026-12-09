@@ -145,6 +145,18 @@ def test_call_usage(env, args):
 
 
 def alive(pid):
+    if os.name == 'nt':
+        import ctypes
+        k = ctypes.WinDLL('kernel32'); k.OpenProcess.restype = ctypes.c_void_p
+        k.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint]; k.CloseHandle.argtypes = [ctypes.c_void_p]
+        for _ in range(100):
+            h = k.OpenProcess(0x100000, False, pid)  # SYNCHRONIZE
+            if not h: return False
+            running = k.WaitForSingleObject(h, 0) == 258  # WAIT_TIMEOUT
+            k.CloseHandle(h)
+            if not running: return False
+            time.sleep(.02)
+        return True
     for _ in range(100):
         try: os.kill(pid, 0)
         except ProcessLookupError: return False
@@ -157,6 +169,13 @@ def alive(pid):
     return True
 
 
+def force_kill(pid):
+    if os.name == 'nt':
+        subprocess.run(['taskkill', '/F', '/PID', str(pid)], capture_output=True); return
+    try: os.kill(pid, signal.SIGKILL)
+    except ProcessLookupError: pass
+
+
 def wait_file(path):
     for _ in range(100):
         if path.exists() and path.read_text().strip(): return int(path.read_text())
@@ -166,15 +185,16 @@ def wait_file(path):
 
 def test_group_kills_ignoring_grandchild(tmp_path, env):
     m = load(env); pidfile = tmp_path / 'pid'
-    code = "import subprocess,time; subprocess.Popen(['bash','-c', 'trap \"\" TERM; echo $$ > \"$1\"; exec sleep 60', 'bash', " + repr(str(pidfile)) + "]); time.sleep(60)"
+    grandchild = ("import os,signal,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);open(" + repr(str(pidfile))
+                  + ",'w').write(str(os.getpid()));time.sleep(60)")
+    code = "import subprocess,sys,time; subprocess.Popen([sys.executable,'-c'," + repr(grandchild) + "]); time.sleep(60)"
     try:
         assert m.run_in_group([sys.executable, '-c', code], 1) == -1
         pid = wait_file(pidfile)
         assert not alive(pid)
     finally:
         if pidfile.exists():
-            try: os.kill(int(pidfile.read_text()), signal.SIGKILL)
-            except ProcessLookupError: pass
+            force_kill(int(pidfile.read_text()))
 
 
 @pytest.mark.parametrize("sig", [signal.SIGTERM, signal.SIGINT])
@@ -193,8 +213,7 @@ def test_runner_term_kills_child(tmp_path, env, sig, channel):
     finally:
         p.kill() if p.poll() is None else None
         if pidfile.exists():
-            try: os.kill(int(pidfile.read_text()), signal.SIGKILL)
-            except ProcessLookupError: pass
+            force_kill(int(pidfile.read_text()))
 
 
 def test_opencode_cwd_and_error(tmp_path, env, monkeypatch):
@@ -210,7 +229,9 @@ def test_opencode_cwd_and_error(tmp_path, env, monkeypatch):
     assert not (tmp_path / 'run/out/oc-1.md').exists()
     env['FAIL'] = '0'
     assert run(tmp_path, env, 'oc:1').returncode == 0
-    assert (tmp_path / 'run/out/oc-1.md').read_text().strip() == str(tmp_path / 'run/tmp/oc-1')
+    printed = (tmp_path / 'run/out/oc-1.md').read_text().strip()   # the fake's `pwd`: /c/Users/... under Git Bash
+    if os.name == 'nt': printed = subprocess.run(['bash', '-c', 'cygpath -w "$1"', 'bash', printed], capture_output=True, text=True).stdout.strip()
+    assert printed == str(tmp_path / 'run/tmp/oc-1')
 
 
 @pytest.mark.parametrize('url', ['http://example.com', 'file:///tmp/foo', 'ftp://localhost', 'http://127.0.0.1.evil.test'])
@@ -353,8 +374,7 @@ def test_command_timeout_kills_descendant(tmp_path, env):
         assert 'TIMEOUT after 1s' in read_log(log) and not alive(wait_file(pidfile))
     finally:
         if pidfile.exists():
-            try: os.kill(int(pidfile.read_text()), signal.SIGKILL)
-            except ProcessLookupError: pass
+            force_kill(int(pidfile.read_text()))
 
 
 @pytest.mark.parametrize('status,want', [(None, True), (0, True), (1, False)])
@@ -417,8 +437,7 @@ def test_agy_exited_wrapper_cleans_pipe_holder(tmp_path, env):
         assert not alive(wait_file(pidfile))
     finally:
         if pidfile.exists():
-            try: os.kill(int(pidfile.read_text()), signal.SIGKILL)
-            except ProcessLookupError: pass
+            force_kill(int(pidfile.read_text()))
 
 
 def test_codex_head_runs_without_the_users_notify_hook(tmp_path, env):

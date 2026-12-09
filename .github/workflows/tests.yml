@@ -6,6 +6,8 @@ jobs:
   pytest:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    env:
+      PYTHONUTF8: "1"   # Windows: pytest itself reads and writes UTF-8, as scripts/python.sh sets it for real runs
     strategy:
       fail-fast: false
       matrix:

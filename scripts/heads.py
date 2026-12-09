@@ -114,9 +114,7 @@ def spawn_group(cmd, **popen_kwargs):
     """Start cmd so that kill_tree can end it with every descendant: a new session on POSIX, a job object on Windows.
     Windows also resolves the program through PATH and PATHEXT, because npm installs CLIs as `name.cmd`."""
     if not WINDOWS: return subprocess.Popen(cmd, start_new_session=True, **popen_kwargs)
-    cmd = list(cmd)
-    found = shutil.which(cmd[0])
-    if found: cmd[0] = found
+    cmd = win_argv(cmd)
     p = subprocess.Popen(cmd, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP, **popen_kwargs)
     p.thinktank_job = win_job(p)
     return p
@@ -148,10 +146,24 @@ def kill_tree(p):
     p.wait()
 
 
+def win_program(name):
+    """Windows: the file CreateProcess can start for this program name: `name.exe`, `name.cmd` and so on, looked up
+    next to an explicit path or along PATH. A file without such an extension (a script with a shebang) is the last
+    resort, so that `codex.cmd` wins over an extension-less `codex` beside it."""
+    name = str(name)
+    exts = [e for e in os.environ.get("PATHEXT", ".COM;.EXE;.BAT;.CMD").split(os.pathsep) if e]
+    if os.path.splitext(name)[1].lower() in [e.lower() for e in exts]: return shutil.which(name) or name
+    dirs = [""] if os.path.dirname(name) else os.environ.get("PATH", "").split(os.pathsep)
+    for d in dirs:
+        for e in exts:
+            candidate = os.path.join(d, name + e)
+            if os.path.isfile(candidate): return candidate
+    return shutil.which(name) or name
+
+
 def win_argv(cmd):
-    """Windows: the program resolved through PATH and PATHEXT (subprocess alone does not find `name.cmd`)."""
-    found = shutil.which(cmd[0]) if WINDOWS else None
-    return [found, *cmd[1:]] if found else list(cmd)
+    """The command with its program resolved for Windows (subprocess alone does not find `name.cmd`); unchanged elsewhere."""
+    return [win_program(cmd[0]), *cmd[1:]] if WINDOWS else list(cmd)
 
 
 def local_url_problem(url, allow_lan_http=False):
@@ -1063,7 +1075,9 @@ def call_command(h, prompt, out, logf, timeout, web=False, effort=None, cwd=None
     argv = [os.path.expanduser(v) for v in h["command"]] + ["head", "--protocol", "1", "--mode",
             "factcheck" if web else "thinktank", "--model", h["model"], "--effort", effort or h.get("effort", "-"), "--out", out]
     with tempfile.TemporaryDirectory(prefix="thinktank-command-") as scratch:
-        with open(os.path.join(scratch, "brief"), "w+") as brief, tempfile.TemporaryFile(mode="w+") as stdout:
+        # newline="\n": the head reads the brief with the line ends it was given, on Windows too
+        with open(os.path.join(scratch, "brief"), "w+", encoding="utf-8", newline="\n") as brief, \
+                tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as stdout:
             brief.write(prompt); brief.seek(0)
             try:
                 rc = run_in_group(argv, timeout, stdin=brief, stdout=stdout, stderr=logf, cwd=cwd or scratch, text=True)
