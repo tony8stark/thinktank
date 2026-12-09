@@ -17,4 +17,4 @@ jobs:
           python-version: "3.12"
       - run: pip install pytest pytest-timeout
       # the per-test timeout turns a hang into a named failure instead of a cancelled job
-      - run: pytest -q -rs --tb=short --timeout=180 tests
+      - run: pytest -q -rfEs --tb=short --timeout=180 tests

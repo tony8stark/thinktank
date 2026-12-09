@@ -32,6 +32,10 @@ WINDOWS_SKIPS = {}
 
 if WINDOWS:
     GIT_BASH = git_bash()
+    import importlib.util
+    _spec = importlib.util.spec_from_file_location(
+        "heads_for_conftest", os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "heads.py"))
+    HEADS = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(HEADS)
     os.environ["PYTHONUTF8"] = "1"
     os.environ.setdefault("HOME", os.path.expanduser("~"))
 
@@ -43,6 +47,13 @@ if WINDOWS:
             if env is not None and "HOME" in env:
                 kw["env"] = {**env, "USERPROFILE": env["HOME"]}
             super().__init__(args, *a, **kw)
+            # A test that gives up on a child (subprocess.run timeout, p.kill()) must end the child's whole tree:
+            # a surviving grandchild keeps the pipes open and the test would wait for it forever.
+            self.thinktank_job = HEADS.win_job(self)
+
+        def kill(self):
+            if getattr(self, "thinktank_job", None): HEADS.kill_tree(self)
+            else: super().kill()
     subprocess.Popen = Popen
 
     _chmod = pathlib.Path.chmod
