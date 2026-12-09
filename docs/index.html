@@ -6,35 +6,23 @@
 <meta name="theme-color" content="#fdfdfb">
 <title>ThinkTank: не вір одному AI</title>
 <meta name="description" content="Безкоштовний плагін до Claude Code від Олексія Борща. Допитує кілька AI поодинці, зводить один звіт і перевіряє факти в тексті за джерелами. Що потрібно і як встановити одним повідомленням.">
+<link rel="alternate" hreflang="uk" href="https://alex-borshch.com/uk/thinktank/">
+<link rel="alternate" hreflang="en" href="https://alex-borshch.com/thinktank/">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Balsamiq+Sans:wght@400;700&family=IBM+Plex+Mono&display=swap">
+<link rel="stylesheet" href="https://alex-borshch.com/brand/brand.css">
 <style>
-  :root {
-    --bg: #fdfdfb; --ink: #1a1a1a; --muted: #6b6b6b; --rule: #e4e4e0; --link: #1a4d8f; --beet: #8f1436; --broth: #e3ecec;
-    --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    --hand: "Caveat", "Segoe Print", "Bradley Hand", cursive;
-    --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
-    --blob: 255px 18px 225px 18px / 18px 225px 18px 255px;
-  }
-  * { box-sizing: border-box; }
-  html { color-scheme: light; background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 18px; line-height: 1.55; -webkit-font-smoothing: antialiased; scroll-behavior: smooth; }
-  body { margin: 0; }
-  a { color: var(--link); text-underline-offset: 0.15em; }
-  button { font: inherit; color: inherit; }
-  :focus-visible { outline: 2px solid var(--link); outline-offset: 3px; border-radius: 4px; }
+  html { scroll-behavior: smooth; }
   .col { max-width: 60rem; margin: 0 auto; padding: 0 1.25rem; }
-  .top { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding-top: 1.25rem; font-size: 0.9375rem; }
-  .top a.home { color: var(--ink); font-weight: 600; text-decoration: none; }
-  .top a.home:hover { text-decoration: underline; }
 
   .hero { display: grid; gap: 1.5rem 3rem; grid-template-columns: 1fr; align-items: center; padding-top: 2rem; padding-bottom: 3rem; }
   @media (min-width: 820px) { .hero { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); padding-top: 3.5rem; } }
-  h1 { font-size: clamp(2.1rem, 5.4vw, 3.3rem); line-height: 1.06; letter-spacing: -0.02em; font-weight: 600; margin: 0 0 1rem; text-wrap: balance; }
+  h1 { font-size: clamp(2.1rem, 5.4vw, 3.3rem); line-height: 1.08; letter-spacing: -0.01em; font-weight: 700; margin: 0 0 1rem; text-wrap: balance; }
   h1 span { color: var(--beet); }
   .lede { margin: 0 0 1.6rem; max-width: 31rem; }
-  .cta { display: inline-block; font-family: var(--hand); font-weight: 700; font-size: 1.7rem; line-height: 1; color: var(--bg); background: var(--beet); text-decoration: none; padding: 0.75rem 1.5rem 0.85rem; border: 2.5px solid var(--ink); border-radius: var(--blob); transform: rotate(-1.5deg); transition: transform 180ms cubic-bezier(.3,1.6,.5,1); }
+  .cta { font-size: 1.7rem; padding: 0.75rem 1.5rem 0.85rem; transform: rotate(-1.5deg); }
   .cta:hover { transform: rotate(1deg) scale(1.04); }
   .free { display: block; font-family: var(--hand); font-size: 1.35rem; color: var(--muted); margin-top: 0.9rem; transform: rotate(-1deg); }
 
@@ -68,9 +56,8 @@
   .bit { fill: var(--bg); animation: pop 400ms both; }
 
   section { padding: 2.6rem 0; border-top: 1px solid var(--rule); }
-  h2 { font-family: var(--hand); font-weight: 700; font-size: 2.5rem; line-height: 1; margin: 0 0 1.2rem; display: inline-block; transform: rotate(-2deg); }
-  h2::after { content: ""; display: block; height: 7px; margin-top: 2px; background: no-repeat center / 100% 100% url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 7' preserveAspectRatio='none'><path d='M2 4 C 20 1, 34 6, 58 3 S 100 5, 118 2' fill='none' stroke='%238f1436' stroke-width='2' stroke-linecap='round'/></svg>"); }
-  h3 { font-size: 1.05rem; font-weight: 600; margin: 0 0 0.3rem; }
+  h2 { font-size: 2.5rem; margin: 0 0 1.2rem; }
+  h3 { font-size: 1.05rem; font-weight: 700; margin: 0 0 0.3rem; }
   p { margin: 0 0 1rem; }
   .narrow { max-width: 40rem; }
   .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 1.4rem; margin-top: 1.4rem; }
@@ -90,7 +77,7 @@
   .os small { font-family: var(--sans); font-size: 0.8125rem; color: var(--muted); margin-left: 0.3rem; }
 
   .note { position: relative; border: 2.5px solid var(--ink); border-radius: 14px 28px 16px 30px / 28px 14px 30px 16px; background: #fffdf3; padding: 1.3rem 1.4rem 4.6rem; font-family: var(--mono); font-size: 0.875rem; line-height: 1.65; max-width: 46rem; white-space: pre-wrap; word-break: break-word; transform: rotate(-0.4deg); margin: 1.2rem 0 1.6rem; }
-  .copy { position: absolute; right: 1rem; bottom: 0.9rem; font-family: var(--hand); font-weight: 700; font-size: 1.55rem; line-height: 1; color: var(--bg); background: var(--beet); border: 2.5px solid var(--ink); border-radius: var(--blob); padding: 0.5rem 1.2rem 0.6rem; cursor: pointer; transform: rotate(-2deg); transition: transform 180ms cubic-bezier(.3,1.6,.5,1); }
+  .copy { position: absolute; right: 1rem; bottom: 0.9rem; font-size: 1.55rem; padding: 0.5rem 1.2rem 0.6rem; transform: rotate(-2deg); }
   .copy:hover { transform: rotate(1deg) scale(1.05); }
   .steps { margin: 0; padding: 0; list-style: none; counter-reset: s; max-width: 40rem; }
   .steps li { counter-increment: s; position: relative; padding: 0.25rem 0 0.25rem 2.6rem; }
@@ -99,6 +86,26 @@
   .asks li { font-family: var(--hand); font-size: 1.6rem; line-height: 1.15; border: 2px solid var(--ink); border-radius: var(--blob); padding: 0.55rem 1.1rem 0.65rem; justify-self: start; }
   .asks li:nth-child(even) { transform: rotate(0.7deg); margin-left: 1.5rem; }
   .asks li:nth-child(odd) { transform: rotate(-0.6deg); }
+  .flow { display: block; width: 100%; max-width: 40rem; height: auto; margin: 1.4rem 0 0.6rem; overflow: visible; }
+  .flow text { font-family: var(--hand); font-weight: 700; font-size: 27px; fill: var(--ink); text-anchor: middle; }
+  .flow .sm { font-size: 21px; font-weight: 500; fill: var(--muted); }
+  .flow .wall { fill: none; stroke: var(--beet); stroke-width: 2.5; stroke-dasharray: 7 9; stroke-linecap: round; }
+  .flow .lg { fill: var(--ink); }
+  .case { margin-top: 2rem; max-width: 52rem; }
+  .case h3 { font-size: 1.15rem; margin-bottom: 0.8rem; }
+  .vs { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem 1.4rem; }
+  .vs > div { border: 2.5px solid var(--ink); border-radius: var(--blob); padding: 1.1rem 1.3rem 1rem; }
+  .vs .alone { border-style: dashed; border-color: #a9a9a4; color: #3d3d3d; }
+  .vs .with { border-radius: 18px 225px 18px 255px / 255px 18px 225px 18px; background: #fffdf3; }
+  .vs .who { font-family: var(--hand); font-weight: 700; font-size: 1.6rem; line-height: 1; display: block; margin-bottom: 0.5rem; color: var(--muted); }
+  .vs .with .who { color: var(--beet); }
+  .vs p { margin: 0 0 0.6rem; font-size: 0.9375rem; } .vs p:last-child { margin: 0; }
+  .nums { list-style: none; margin: 1.4rem 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr)); gap: 1rem 1.2rem; max-width: 52rem; }
+  .nums li { border: 2px solid var(--ink); border-radius: var(--blob); padding: 0.8rem 1rem 0.7rem; font-size: 0.875rem; line-height: 1.35; }
+  .nums li:nth-child(even) { transform: rotate(0.6deg); } .nums li:nth-child(odd) { transform: rotate(-0.5deg); }
+  .nums b { display: block; font-family: var(--hand); font-size: 2.2rem; line-height: 1; color: var(--beet); margin-bottom: 0.2rem; white-space: nowrap; }
+  .tips { margin: 0; padding-left: 1.2rem; max-width: 40rem; } .tips li { margin-bottom: 0.5rem; } .tips li::marker { color: var(--beet); }
+  .sub { margin: 1.8rem 0 0.7rem; font-size: 1.15rem; }
   kbd { font-family: var(--mono); font-size: 0.875rem; border: 1.5px solid var(--ink); border-radius: 6px; padding: 0.05rem 0.4rem; white-space: nowrap; background: #fffdf3; }
   .fine { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1.2rem 2.5rem; }
   .fine p { margin: 0; color: #3d3d3d; font-size: 0.9375rem; }
@@ -114,18 +121,19 @@
   <symbol id="i-gemini" viewBox="0 0 24 24"><path d="M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81"/></symbol>
   <symbol id="i-claude" viewBox="0 0 24 24"><path d="m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"/></symbol>
   <symbol id="i-or" viewBox="0 0 24 24"><path d="M16.778 1.844v1.919q-.569-.026-1.138-.032-.708-.008-1.415.037c-1.93.126-4.023.728-6.149 2.237-2.911 2.066-2.731 1.95-4.14 2.75-.396.223-1.342.574-2.185.798-.841.225-1.753.333-1.751.333v4.229s.768.108 1.61.333c.842.224 1.789.575 2.185.799 1.41.798 1.228.683 4.14 2.75 2.126 1.509 4.22 2.11 6.148 2.236.88.058 1.716.041 2.555.005v1.918l7.222-4.168-7.222-4.17v2.176c-.86.038-1.611.065-2.278.021-1.364-.09-2.417-.357-3.979-1.465-2.244-1.593-2.866-2.027-3.68-2.508.889-.518 1.449-.906 3.822-2.59 1.56-1.109 2.614-1.377 3.978-1.466.667-.044 1.418-.017 2.278.02v2.176L24 6.014Z"/></symbol>
+  <marker id="arr" viewBox="0 0 12 12" refX="9" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M2 2 L10 6 L2 10" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker>
 </defs></svg>
 
-<header class="top col">
-  <a class="home" href="/">Олексій Борщ</a>
-  <a href="https://github.com/tony8stark/thinktank">Код на GitHub</a>
+<header class="top">
+  <a class="brand" href="/?lang=uk"><img src="https://alex-borshch.com/brand/pot.svg" alt="" width="40" height="40"><span class="brand-name">Олексій Борщ</span></a>
+  <span class="links"><a href="/thinktank/" hreflang="en" lang="en">English</a><a href="https://github.com/tony8stark/thinktank">GitHub</a></span>
 </header>
 
 <div class="hero col">
   <div>
     <h1>Не вір одному AI. <span>Допитай кількох поодинці.</span></h1>
-    <p class="lede">ThinkTank розводить різні AI по кімнатах: ні підказок, ні спільного чату, ніхто ні в кого не списує. Потім Claude звіряє їхні свідчення й видає один чесний звіт звичайними словами.</p>
-    <a class="cta" href="#install">Встановити ThinkTank</a>
+    <p class="lede">ThinkTank розводить різні AI по кімнатах: ні підказок, ні спільного чату, ніхто ні в кого не списує. Потім Claude звіряє їхні свідчення й видає один звіт звичайними словами.</p>
+    <a class="cta beet-btn" href="#install">Встановити ThinkTank</a>
     <span class="free">безкоштовно, жодних страшних команд</span>
   </div>
   <div class="stage">
@@ -171,8 +179,8 @@
 
 <div class="col">
 <section>
-  <h2>Що це</h2>
-  <p class="narrow">ThinkTank це безкоштовний плагін до Claude Code від Олексія Борща. Плагін це маленька надбудова, яка додає програмі нові вміння. Claude Code це режим програми Claude для комп'ютера (вкладка Code), де Claude працює з файлами на твоєму комп'ютері.</p>
+  <h2 class="squiggle">Що це</h2>
+  <p class="narrow">ThinkTank це безкоштовний плагін до <a href="https://claude.com/product/claude-code">Claude Code</a> від Олексія Борща. Плагін це маленька надбудова, яка додає програмі нові вміння. Claude Code це режим програми Claude для комп'ютера (вкладка Code), де Claude працює з файлами на твоєму комп'ютері.</p>
   <p class="narrow">Два бойові режими:</p>
   <div class="two">
     <div class="card">
@@ -189,31 +197,97 @@
 </section>
 
 <section>
-  <h2>Навіщо</h2>
+  <h2 class="squiggle">Як це працює</h2>
+  <p class="narrow">Кожен окремий запит до AI ми називаємо «головою». Одна голова це один AI, який відповів сам і не підглядав до інших. Зазвичай голів чотири або п'ять: одному AI можна поставити те саме запитання двічі, і другого разу він помічає інше.</p>
+  <svg class="flow" viewBox="0 0 640 500" role="img" aria-labelledby="flowT">
+    <title id="flowT">Схема: ти питаєш Claude, він роздає запитання головам у окремих кімнатах, потім зводить відповіді в один звіт</title>
+    <g filter="url(#wobble)">
+      <rect class="ink paper" x="255" y="6" width="130" height="50" rx="14"/>
+      <rect class="ink paper" x="130" y="100" width="380" height="54" rx="14"/>
+      <rect class="ink paper" x="20" y="216" width="180" height="92" rx="14"/>
+      <rect class="ink paper" x="230" y="216" width="180" height="92" rx="14"/>
+      <rect class="ink paper" x="440" y="216" width="180" height="92" rx="14"/>
+      <rect class="ink paper" x="130" y="366" width="380" height="54" rx="14"/>
+      <rect class="ink" x="235" y="446" width="170" height="50" rx="14" style="fill:#8f1436"/>
+      <path class="ink" marker-end="url(#arr)" d="M320 58 L320 96"/>
+      <path class="ink" marker-end="url(#arr)" d="M240 156 L128 212"/>
+      <path class="ink" marker-end="url(#arr)" d="M320 156 L320 212"/>
+      <path class="ink" marker-end="url(#arr)" d="M400 156 L512 212"/>
+      <path class="ink" marker-end="url(#arr)" d="M128 310 L240 362"/>
+      <path class="ink" marker-end="url(#arr)" d="M320 310 L320 362"/>
+      <path class="ink" marker-end="url(#arr)" d="M512 310 L400 362"/>
+      <path class="ink" marker-end="url(#arr)" d="M320 422 L320 442"/>
+      <path class="wall" d="M215 204 L215 322 M425 204 L425 322"/>
+    </g>
+    <text x="320" y="40">Ти</text>
+    <text x="320" y="136">Claude роздає запитання</text>
+    <use class="lg" href="#i-gpt" x="46" y="232" width="24" height="24"/><text x="122" y="254">GPT</text>
+    <use class="lg" href="#i-gemini" x="262" y="232" width="24" height="24"/><text x="336" y="254">Gemini</text>
+    <use class="lg" href="#i-claude" x="456" y="232" width="24" height="24"/><text x="548" y="254">ще Claude</text>
+    <text class="sm" x="110" y="290">сама в кімнаті</text><text class="sm" x="320" y="290">сама в кімнаті</text><text class="sm" x="530" y="290">сама в кімнаті</text>
+    <text x="320" y="402">Claude звіряє й перевіряє</text>
+    <text x="320" y="480" style="fill:#fdfdfb">Один звіт</text>
+  </svg>
+  <ol class="steps">
+    <li>Ти пишеш Claude запитання, як завжди.</li>
+    <li>Claude складає одне завдання для всіх і розсилає його одночасно.</li>
+    <li>Голови відповідають окремо. Одна одної не бачать.</li>
+    <li>Claude зводить відповіді: що сказали три голови й більше, що дві, а що лише одна. Те, що сказала одна, він перевіряє сам.</li>
+    <li>Ти отримуєш один звіт, а в останньому рядку видно, скільки на це пішло.</li>
+  </ol>
+</section>
+
+<section>
+  <h2 class="squiggle">Навіщо</h2>
   <p class="big">Один AI легко зморозить дурницю з виглядом академіка: вигадає правило, переплутає цифру й оком не моргне, а розгрібати тобі.</p>
   <p class="narrow">AI різних компаній помиляються в різних місцях, тому збіг кількох незалежних відповідей надійніший за впевнену байку одного фантазера.</p>
 </section>
 
 <section>
-  <h2>Що потрібно</h2>
+  <h2 class="squiggle">Без нього і з ним</h2>
+  <p class="narrow">Це не вигадані приклади, а наради автора. Назви проєктів прибрали, цифри лишили.</p>
+  <div class="case">
+    <h3>Перевірка змін у програмі перед випуском</h3>
+    <div class="vs">
+      <div class="alone"><span class="who">Якби спитали одного</span><p>Найпильніша з п'яти голів сама знайшла 16 проблем із 25. Котра з них буде найпильнішою цього разу, наперед не вгадаєш.</p></div>
+      <div class="with"><span class="who">З ThinkTank</span><p>Усі 25 проблем. 14 назвали три голови й більше, 5 назвали дві, 6 помітила лише одна.</p><p>Ці шість Claude перевірив сам. Одну перевірити не вдалося, і у звіті так і написано.</p></div>
+    </div>
+  </div>
+  <div class="case">
+    <h3>Чому в сайту впали покази в Google</h3>
+    <div class="vs">
+      <div class="alone"><span class="who">Якби спитали одного</span><p>Одна з п'яти голів упевнено назвала причину падіння.</p></div>
+      <div class="with"><span class="who">З ThinkTank</span><p>Решта чотири сказали, що з цих даних причину назвати не можна. У звіті це пішло в розділ «Розбіжності» з позначкою «не з'ясовано».</p><p>Зате всі п'ять зійшлися в головному: стрибок показів дали не живі читачі, а автоматичний збір даних, і сторінки з пошуку не зникли. Читачів менше не стало.</p></div>
+    </div>
+  </div>
+  <div class="case">
+    <h3>Перевірка безпеки нового входу з телефона</h3>
+    <div class="vs">
+      <div class="with"><span class="who">Буває й навпаки</span><p>Чотири голови накидали 42 зауваження. Кожне звірили з кодом: 5 виявились вигадкою й до списку справ не потрапили. Решту розібрали: що виправити, а що лишити як є.</p></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2 class="squiggle">Що потрібно</h2>
   <p class="narrow">Сам плагін безкоштовний і в гаманець не лізе: їсть ліміти підписок, які в тебе вже є. Що кидаємо в каструлю:</p>
   <ul class="need">
     <li><span class="tag must">обов'язково</span><span><a href="https://claude.com/pricing">Платна підписка Claude</a>: Pro або Max, у безкоштовній версії Claude Code немає. Програму береш <a href="https://claude.com/download">тут</a>. Уже з нею одною плагін працює: радяться кілька окремих Claude.</span></li>
-    <li><span class="tag">бажано</span><span>І те, і те, а не одне з двох. Підписка ChatGPT і програма <a href="https://github.com/openai/codex">Codex</a>: до наради приходить GPT. І Gemini через програму <a href="https://antigravity.google/">Antigravity</a> від Google. Найкорисніше підсилення, бо це вже інші компанії, а свої своїх покривають.</span></li>
+    <li><span class="tag">бажано</span><span>І те, і те, а не одне з двох. Підписка ChatGPT і програма <a href="https://openai.com/codex/">Codex</a> від OpenAI: до наради приходить GPT. Звичайного ChatGPT на комп'ютері для цього мало, Codex це окрема програма. Шукати й ставити її самому не треба: під час встановлення Claude перевірить, чи вона є, і підкаже, що зробити. І Gemini через програму <a href="https://antigravity.google/">Antigravity</a> від Google. Найкорисніше підсилення: інші сімейства AI, навчені на інших даних. Таке різноманіття дає повнішу відповідь, а не перекошену в бік одного AI.</span></li>
     <li><span class="tag">за бажанням</span><span>Ключ <a href="https://openrouter.ai/">OpenRouter</a>: код доступу до цілої зграї інших AI з оплатою за кожен запит. Для тих, кому трьох кухарів на кухні замало.</span></li>
   </ul>
 </section>
 
 <section>
-  <h2>Для яких комп'ютерів</h2>
+  <h2 class="squiggle">Для яких комп'ютерів</h2>
   <div class="os"><span>macOS<small>працює</small></span><span>Linux<small>працює</small></span><span><s>Windows</s><small>сюди борщ не завезли</small></span></div>
   <p class="narrow">Windows не підтримується: не перевіряли, частина плагіна там не запуститься.</p>
 </section>
 
 <section id="install">
-  <h2>Як встановити</h2>
+  <h2 class="squiggle">Як встановити</h2>
   <p class="narrow">Ховай валер'янку: команд уводити не треба. Скопіюй цей текст, встав у Claude Code, і хай Claude сам робить брудну роботу: власноруч ставить собі наглядачів.</p>
-  <div class="note"><span id="prompt">Встанови мені плагін ThinkTank. Виконай по черзі дві команди: `claude plugin marketplace add tony8stark/thinktank`, а потім `claude plugin install thinktank@thinktank`. Якщо команди claude немає, запусти ті самі команди через "$CLAUDE_CODE_EXECPATH". Після цього перевір, чи є на цьому комп'ютері програми codex і agy, і поясни мені простими словами: що вже працює, чого бракує і що мені зробити, щоб у нараді були ще GPT і Gemini. Нічого більше не встановлюй без мого дозволу. Наприкінці скажи, що треба перезапустити Claude Code.</span><button class="copy" id="copy" type="button">Скопіювати</button></div>
+  <div class="note"><span id="prompt">Встанови мені плагін ThinkTank. Виконай по черзі дві команди: `claude plugin marketplace add tony8stark/thinktank`, а потім `claude plugin install thinktank@thinktank`. Якщо команди claude немає, запусти ті самі команди через "$CLAUDE_CODE_EXECPATH". Після цього перевір, чи є на цьому комп'ютері програми codex і agy, і поясни мені простими словами: що вже працює, чого бракує і що мені зробити, щоб у нараді були ще GPT і Gemini. Нічого більше не встановлюй без мого дозволу. Наприкінці скажи, що треба перезапустити Claude Code.</span><button class="copy beet-btn" id="copy" type="button">Скопіювати</button></div>
   <ol class="steps">
     <li>Відкрий програму Claude, вкладку Code, і почни нову розмову.</li>
     <li>Встав скопійований текст і надішли. Так, це вся «магія».</li>
@@ -223,7 +297,7 @@
 </section>
 
 <section>
-  <h2>Як користуватись</h2>
+  <h2 class="squiggle">Як користуватись</h2>
   <p class="narrow">Жодних заклинань для роботів: пиши, як колезі. Плагін сам увімкнеться, коли доречно. Наприклад:</p>
   <ul class="asks">
     <li>Перевір факти в статті перед публікацією, щоб не закидали помідорами</li>
@@ -235,10 +309,34 @@
 </section>
 
 <section>
-  <h2>Чесно про неприємне</h2>
+  <h2 class="squiggle">Скільки це з'їсть</h2>
+  <p class="narrow">Токен це шматочок слова. У токенах підписки рахують, скільки ти вже наговорив з AI. Грошей плагін не бере, але ліміти твоїх підписок витрачає, і про це краще знати наперед.</p>
+  <p class="narrow">Справжні цифри з 234 нарад автора з 1 листопада до 9 грудня 2026 року. Це серединні значення: половина нарад дешевша, половина дорожча.</p>
+  <ul class="nums">
+    <li><b>4 або 5</b>голів у одній нараді</li>
+    <li><b>~82 тис.</b>токенів на одну голову Claude, з ліміту Claude</li>
+    <li><b>~39 тис.</b>на одну голову GPT, з ліміту ChatGPT. Зазвичай їх дві або три</li>
+    <li><b>~35 тис.</b>на голову Gemini, з ліміту Gemini</li>
+    <li><b>~209 тис.</b>токенів разом на одну нараду</li>
+    <li><b>1,5-5 хв</b>чекати на звіт</li>
+  </ul>
+  <p class="narrow">Без наради Claude просто відповідає сам, і нічого з цього не витрачається. З нарадою для твого ліміту Claude це приблизно так, ніби той самий матеріал прочитав іще один Claude. Плюс робота головного Claude над звітом: її ми не міряли. GPT і Gemini їдять зі своїх підписок і ліміт Claude не чіпають.</p>
+  <p class="narrow">Автор дає на перевірку великі шматки коду. На короткому запитанні в тебе вийде менше. Свої витрати побачиш сам: їх показує останній рядок кожного звіту.</p>
+  <h3 class="sub">Як не спалити ліміт</h3>
+  <p class="narrow">На найдешевших підписках нарада відчутна, тому:</p>
+  <ul class="tips">
+    <li>Нічого не крути: голови Claude і GPT уже працюють на найнижчому рівні міркування (low). Кілька швидких відповідей знаходять більше, ніж одна довга й задумлива.</li>
+    <li>Не клич нараду на дрібниці. На прості завдання плагін і сам не вмикається, а <kbd>thinktank off</kbd> вимикає його до кінця розмови.</li>
+    <li>Давай менше матеріалу: один файл замість цілої теки. Кожна голова читає все, що ти дав.</li>
+    <li>Ліміт Claude тане? Постав у Claude Code нижчий рівень міркування для самої розмови.</li>
+  </ul>
+</section>
+
+<section>
+  <h2 class="squiggle">Про неприємне</h2>
   <div class="fine">
     <div><h3>Куди йде текст</h3><p>Твій текст отримують компанії, чиї AI беруть участь: Anthropic, OpenAI, Google, а з ключем OpenRouter ще й OpenRouter і власник обраного там AI. Не давай матеріалів, якими не маєш права з ними ділитися.</p></div>
-    <div><h3>Скільки триває</h3><p>Нарада триває кілька хвилин, перевірка фактів у довгій статті ще довше. Встигнеш налити борщу.</p></div>
+    <div><h3>Скільки триває</h3><p>Нарада триває від півтори до п'яти хвилин, перевірка фактів у довгій статті довше. Встигнеш налити борщу.</p></div>
     <div><h3>Як оновити</h3><p>Коли виходить нова версія, у кінці звіту з'являється рядок про це. Відповідаєш «онови thinktank», і Claude оновлює сам.</p></div>
     <div><h3>Службовий рядок</h3><p>До кожного повідомлення плагін додає короткий службовий рядок, щоб Claude не забував про нараду. Дратує? Напиши «вимкни нагадування thinktank».</p></div>
     <div><h3>Це не гарантія</h3><p>Кілька AI теж помиляються, просто рідше. Голову не вимикай: останнє слово за людиною.</p></div>
