@@ -5,7 +5,7 @@ on:
 jobs:
   pytest:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -15,5 +15,6 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install pytest
-      - run: pytest -q -rs --tb=short tests
+      - run: pip install pytest pytest-timeout
+      # the per-test timeout turns a hang into a named failure instead of a cancelled job
+      - run: pytest -q -rs --tb=short --timeout=180 tests
