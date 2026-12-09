@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#fdfdfb">
 <title>ThinkTank: не вір одному AI</title>
-<meta name="description" content="Безкоштовний плагін до Claude Code від Олексія Борща. Ставить твоє запитання кільком AI окремо й перевіряє факти в тексті за джерелами. Що потрібно і як встановити одним повідомленням.">
+<meta name="description" content="Безкоштовний плагін до Claude Code від Олексія Борща. Допитує кілька AI поодинці, зводить один звіт і перевіряє факти в тексті за джерелами. Що потрібно і як встановити одним повідомленням.">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -55,7 +55,9 @@
   @keyframes flick { from { transform: scaleY(0.82) skewX(-4deg); } to { transform: scaleY(1.12) skewX(5deg); } }
   .chips { display: flex; flex-wrap: wrap; gap: 0.5rem 0.7rem; justify-content: center; margin-top: 0.4rem; }
   .chip { font-family: var(--hand); font-weight: 700; font-size: 1.6rem; line-height: 1; background: var(--bg); border: 2.5px solid var(--ink); border-radius: var(--blob); padding: 0.45rem 1rem 0.55rem; cursor: pointer; transition: transform 200ms cubic-bezier(.3,1.6,.5,1), opacity 300ms; }
-  .chip:nth-child(1) { transform: rotate(-3deg); } .chip:nth-child(2) { transform: rotate(2deg); } .chip:nth-child(3) { transform: rotate(-1deg); }
+  .chip { display: inline-flex; align-items: center; gap: 0.45rem; }
+  .chip svg { width: 1.15rem; height: 1.15rem; fill: currentColor; flex: none; }
+  .chip:nth-child(1) { transform: rotate(-3deg); } .chip:nth-child(2) { transform: rotate(2deg); } .chip:nth-child(3) { transform: rotate(-1deg); } .chip:nth-child(4) { transform: rotate(2.5deg); }
   .chip:hover:not(:disabled) { transform: rotate(0) scale(1.1); }
   .chip:disabled { opacity: 0.3; cursor: default; text-decoration: line-through; text-decoration-color: var(--beet); }
   .say { font-family: var(--hand); font-size: 1.45rem; line-height: 1.15; text-align: center; margin: 0.8rem 0 0; min-height: 3.4rem; color: var(--muted); }
@@ -63,7 +65,7 @@
   @keyframes pop { from { opacity: 0; transform: translateY(8px) scale(0.97); } to { opacity: 1; transform: none; } }
   .lid-shake { animation: shake 420ms ease-in-out; transform-box: fill-box; transform-origin: 50% 80%; }
   @keyframes shake { 20% { transform: rotate(-1.6deg); } 50% { transform: rotate(1.4deg) translateY(2px); } 80% { transform: rotate(-0.8deg); } }
-  .bit { font-family: var(--hand); font-weight: 700; font-size: 20px; fill: var(--bg); animation: pop 400ms both; }
+  .bit { fill: var(--bg); animation: pop 400ms both; }
 
   section { padding: 2.6rem 0; border-top: 1px solid var(--rule); }
   h2 { font-family: var(--hand); font-weight: 700; font-size: 2.5rem; line-height: 1; margin: 0 0 1.2rem; display: inline-block; transform: rotate(-2deg); }
@@ -108,6 +110,10 @@
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
   <filter id="wobble" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="4.5"/></filter>
+  <symbol id="i-gpt" viewBox="0 0 24 24"><path d="M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z"/></symbol>
+  <symbol id="i-gemini" viewBox="0 0 24 24"><path d="M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81"/></symbol>
+  <symbol id="i-claude" viewBox="0 0 24 24"><path d="m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"/></symbol>
+  <symbol id="i-or" viewBox="0 0 24 24"><path d="M16.778 1.844v1.919q-.569-.026-1.138-.032-.708-.008-1.415.037c-1.93.126-4.023.728-6.149 2.237-2.911 2.066-2.731 1.95-4.14 2.75-.396.223-1.342.574-2.185.798-.841.225-1.753.333-1.751.333v4.229s.768.108 1.61.333c.842.224 1.789.575 2.185.799 1.41.798 1.228.683 4.14 2.75 2.126 1.509 4.22 2.11 6.148 2.236.88.058 1.716.041 2.555.005v1.918l7.222-4.168-7.222-4.17v2.176c-.86.038-1.611.065-2.278.021-1.364-.09-2.417-.357-3.979-1.465-2.244-1.593-2.866-2.027-3.68-2.508.889-.518 1.449-.906 3.822-2.59 1.56-1.109 2.614-1.377 3.978-1.466.667-.044 1.418-.017 2.278.02v2.176L24 6.014Z"/></symbol>
 </defs></svg>
 
 <header class="top col">
@@ -117,14 +123,14 @@
 
 <div class="hero col">
   <div>
-    <h1>Не вір одному AI. <span>Влаштуй очну ставку.</span></h1>
-    <p class="lede">ThinkTank ставить твоє запитання кільком AI окремо, щоб ніхто не списував, і збирає один чесний звіт. Безкоштовно й звичайними словами.</p>
+    <h1>Не вір одному AI. <span>Допитай кількох поодинці.</span></h1>
+    <p class="lede">ThinkTank розводить різні AI по кімнатах: ні підказок, ні спільного чату, ніхто ні в кого не списує. Потім Claude звіряє їхні свідчення й видає один чесний звіт звичайними словами.</p>
     <a class="cta" href="#install">Встановити ThinkTank</a>
-    <span class="free">безкоштовно, команд уводити не треба</span>
+    <span class="free">безкоштовно, жодних страшних команд</span>
   </div>
   <div class="stage">
     <svg viewBox="0 0 400 410" role="img" aria-labelledby="potTitle">
-      <title id="potTitle">Каструля на плиті, у якій радяться кілька AI</title>
+      <title id="potTitle">Каструля на плиті, у яку кидають кілька AI</title>
       <g class="steam" id="steam">
         <path d="M150 120 C135 100, 165 85, 150 62 C138 44, 160 30, 152 12"/>
         <path d="M200 112 C186 92, 214 76, 200 54 C188 36, 210 22, 202 2"/>
@@ -154,11 +160,12 @@
       </g>
     </svg>
     <div class="chips" id="chips">
-      <button class="chip" type="button" data-x="150">GPT</button>
-      <button class="chip" type="button" data-x="250">Gemini</button>
-      <button class="chip" type="button" data-x="200">Claude</button>
+      <button class="chip" type="button" data-i="gpt"><svg aria-hidden="true"><use href="#i-gpt"/></svg>GPT</button>
+      <button class="chip" type="button" data-i="gemini"><svg aria-hidden="true"><use href="#i-gemini"/></svg>Gemini</button>
+      <button class="chip" type="button" data-i="claude"><svg aria-hidden="true"><use href="#i-claude"/></svg>Claude</button>
+      <button class="chip" type="button" data-i="or"><svg aria-hidden="true"><use href="#i-or"/></svg>OpenRouter</button>
     </div>
-    <p class="say" id="say" aria-live="polite">Кинь у каструлю всіх трьох.</p>
+    <p class="say" id="say" aria-live="polite">Кидай у каструлю всіх чотирьох, не жалій.</p>
   </div>
 </div>
 
@@ -169,69 +176,68 @@
   <p class="narrow">Два бойові режими:</p>
   <div class="two">
     <div class="card">
-      <span class="name">Очна ставка</span><span class="aka">вона ж панель, вона ж нарада</span>
-      <p>Ставиш Claude запитання, а він роздає його кільком AI одразу: GPT від OpenAI, Gemini від Google і ще одному Claude. Кожен відповідає окремо й чужих відповідей не бачить.</p>
+      <span class="name">Допит поодинці</span><span class="aka">він же нарада по різних кімнатах</span>
+      <p>Ставиш Claude запитання, а він тихцем роздає його кільком AI одразу: GPT від OpenAI, Gemini від Google і ще одному Claude. Чату між ними немає: кожен сидить окремо й чужих відповідей не бачить, тож змовитись не вийде.</p>
       <p>Потім Claude зводить усе в один звіт: у чому всі згодні, що помітив лише один (це Claude перевіряє сам, перш ніж показати) і що ніхто не перевіряв. Годиться, щоб перевірити код, обрати один із кількох варіантів або зрозуміти, чи вірити висновку з цифр.</p>
     </div>
     <div class="card">
       <span class="name">Детектор брехні</span><span class="aka">він же перевірка фактів</span>
-      <p>Даєш текст перед публікацією. Кілька AI шукають джерело для кожного твердження: ціни, дати, правила, вимоги.</p>
-      <p>Потім звичайна програма, а не AI, сама відкриває кожну сторінку й перевіряє, чи справді там є наведена цитата. Отримуєш виправлений текст і таблицю: що змінили й на підставі якого джерела.</p>
+      <p>Скидаєш текст перед публікацією, щоб потім не червоніти. Кілька AI шукають джерело для кожного твердження: ціни, дати, правила, вимоги.</p>
+      <p>Потім звичайна вперта програма, а не AI, сама відкриває кожну сторінку й перевіряє, чи справді там є наведена цитата. Отримуєш виправлений текст і таблицю: що змінили й на підставі якого джерела.</p>
     </div>
   </div>
 </section>
 
 <section>
   <h2>Навіщо</h2>
-  <p class="big">Один AI легко зморозить дурницю з виглядом академіка: вигадає правило, переплутає цифру й не моргне, а розгрібати тобі.</p>
-  <p class="narrow">AI різних компаній помиляються в різних місцях, тому збіг кількох незалежних відповідей надійніший за байку одного фантазера.</p>
+  <p class="big">Один AI легко зморозить дурницю з виглядом академіка: вигадає правило, переплутає цифру й оком не моргне, а розгрібати тобі.</p>
+  <p class="narrow">AI різних компаній помиляються в різних місцях, тому збіг кількох незалежних відповідей надійніший за впевнену байку одного фантазера.</p>
 </section>
 
 <section>
   <h2>Що потрібно</h2>
-  <p class="narrow">Сам плагін безкоштовний і витрачає ліміти підписок, які в тебе вже є. Рецепт для каструлі:</p>
+  <p class="narrow">Сам плагін безкоштовний і в гаманець не лізе: їсть ліміти підписок, які в тебе вже є. Що кидаємо в каструлю:</p>
   <ul class="need">
-    <li><span class="tag must">обов'язково</span><span><a href="https://claude.com/pricing">Платна підписка Claude</a>: Pro або Max, у безкоштовній версії Claude Code немає. Програму береш <a href="https://claude.com/download">тут</a>. Уже з нею плагін працює: радяться кілька окремих Claude.</span></li>
-    <li><span class="tag">бажано</span><span>Підписка ChatGPT і програма <a href="https://github.com/openai/codex">Codex</a>. До наради приєднується GPT: найкорисніше доповнення, бо це інша компанія.</span></li>
-    <li><span class="tag">за бажанням</span><span>Gemini через програму <a href="https://antigravity.google/">Antigravity</a> від Google.</span></li>
-    <li><span class="tag">за бажанням</span><span>Ключ <a href="https://openrouter.ai/">OpenRouter</a>: код доступу до багатьох інших AI з оплатою за кожен запит.</span></li>
+    <li><span class="tag must">обов'язково</span><span><a href="https://claude.com/pricing">Платна підписка Claude</a>: Pro або Max, у безкоштовній версії Claude Code немає. Програму береш <a href="https://claude.com/download">тут</a>. Уже з нею одною плагін працює: радяться кілька окремих Claude.</span></li>
+    <li><span class="tag">бажано</span><span>І те, і те, а не одне з двох. Підписка ChatGPT і програма <a href="https://github.com/openai/codex">Codex</a>: до наради приходить GPT. І Gemini через програму <a href="https://antigravity.google/">Antigravity</a> від Google. Найкорисніше підсилення, бо це вже інші компанії, а свої своїх покривають.</span></li>
+    <li><span class="tag">за бажанням</span><span>Ключ <a href="https://openrouter.ai/">OpenRouter</a>: код доступу до цілої зграї інших AI з оплатою за кожен запит. Для тих, кому трьох кухарів на кухні замало.</span></li>
   </ul>
 </section>
 
 <section>
   <h2>Для яких комп'ютерів</h2>
-  <div class="os"><span>macOS<small>працює</small></span><span>Linux<small>працює</small></span><span><s>Windows</s><small>дружби немає</small></span></div>
+  <div class="os"><span>macOS<small>працює</small></span><span>Linux<small>працює</small></span><span><s>Windows</s><small>сюди борщ не завезли</small></span></div>
   <p class="narrow">Windows не підтримується: не перевіряли, частина плагіна там не запуститься.</p>
 </section>
 
 <section id="install">
   <h2>Як встановити</h2>
-  <p class="narrow">Ховай валер'янку: команд уводити не треба. Скопіюй цей текст, встав у Claude Code, і Claude поставить усе сам.</p>
+  <p class="narrow">Ховай валер'янку: команд уводити не треба. Скопіюй цей текст, встав у Claude Code, і хай Claude сам робить брудну роботу: власноруч ставить собі наглядачів.</p>
   <div class="note"><span id="prompt">Встанови мені плагін ThinkTank. Виконай по черзі дві команди: `claude plugin marketplace add tony8stark/thinktank`, а потім `claude plugin install thinktank@thinktank`. Якщо команди claude немає, запусти ті самі команди через "$CLAUDE_CODE_EXECPATH". Після цього перевір, чи є на цьому комп'ютері програми codex і agy, і поясни мені простими словами: що вже працює, чого бракує і що мені зробити, щоб у нараді були ще GPT і Gemini. Нічого більше не встановлюй без мого дозволу. Наприкінці скажи, що треба перезапустити Claude Code.</span><button class="copy" id="copy" type="button">Скопіювати</button></div>
   <ol class="steps">
     <li>Відкрий програму Claude, вкладку Code, і почни нову розмову.</li>
-    <li>Встав скопійований текст і надішли.</li>
-    <li>Claude спитає дозволу виконати команди: погодься.</li>
-    <li>Закрий програму Claude й відкрий знову.</li>
+    <li>Встав скопійований текст і надішли. Так, це вся «магія».</li>
+    <li>Claude спитає дозволу виконати команди: погоджуйся, він працює на тебе.</li>
+    <li>Закрий програму Claude й відкрий знову. Усе, ти в банді.</li>
   </ol>
 </section>
 
 <section>
   <h2>Як користуватись</h2>
-  <p class="narrow">Пиши звичайними словами: плагін сам увімкнеться, коли доречно. Наприклад:</p>
+  <p class="narrow">Жодних заклинань для роботів: пиши, як колезі. Плагін сам увімкнеться, коли доречно. Наприклад:</p>
   <ul class="asks">
-    <li>Перевір факти в статті перед публікацією, щоб не зганьбитися</li>
-    <li>Порівняй умови двох підрядників: кого обрати?</li>
-    <li>Трафік упав на 20 %. Це справжнє падіння чи випадковість?</li>
-    <li>Переглянь зміни в коді: чи не наламали ми дров?</li>
+    <li>Перевір факти в статті перед публікацією, щоб не закидали помідорами</li>
+    <li>Ось умови двох підрядників: де підступ і кого обрати?</li>
+    <li>Трафік упав на 20 %. Це пожежа чи випадковість?</li>
+    <li>Переглянь зміни в коді: полагодили чи тихо зламали сусідню кнопку?</li>
   </ul>
-  <p class="narrow">Якщо Claude відповів сам, а хотілось наради, напиши <kbd>запусти thinktank</kbd>. Нарада зайва? Напиши <kbd>thinktank off</kbd>.</p>
+  <p class="narrow">Claude відповів сам, а хотілось наради? Напиши <kbd>запусти thinktank</kbd>. Нарада зайва? <kbd>thinktank off</kbd> відправить помічників на перекур.</p>
 </section>
 
 <section>
   <h2>Чесно про неприємне</h2>
   <div class="fine">
-    <div><h3>Куди йде текст</h3><p>Твій текст отримують компанії, чиї AI беруть участь: Anthropic, OpenAI, Google. Не давай матеріалів, якими не маєш права з ними ділитися.</p></div>
+    <div><h3>Куди йде текст</h3><p>Твій текст отримують компанії, чиї AI беруть участь: Anthropic, OpenAI, Google, а з ключем OpenRouter ще й OpenRouter і власник обраного там AI. Не давай матеріалів, якими не маєш права з ними ділитися.</p></div>
     <div><h3>Скільки триває</h3><p>Нарада триває кілька хвилин, перевірка фактів у довгій статті ще довше. Встигнеш налити борщу.</p></div>
     <div><h3>Як оновити</h3><p>Коли виходить нова версія, у кінці звіту з'являється рядок про це. Відповідаєш «онови thinktank», і Claude оновлює сам.</p></div>
     <div><h3>Службовий рядок</h3><p>До кожного повідомлення плагін додає короткий службовий рядок, щоб Claude не забував про нараду. Дратує? Напиши «вимкни нагадування thinktank».</p></div>
@@ -250,20 +256,21 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const NS = "http://www.w3.org/2000/svg";
-  const BROTH = ["#e3ecec", "#cf8794", "#a12443", "#8f1436"];
-  const SAY = ["Кинь у каструлю всіх трьох.", "Один є. Поки що це просто його думка.", "Двоє. Вже є з ким посперечатись.", "Звіт готовий: де всі згодні, а де хтось вигадує."];
+  const BROTH = ["#e3ecec", "#dba3ac", "#c4576d", "#a12443", "#8f1436"];
+  const SAY = ["", "Перший пішов. Поки що віри йому нуль.", "Двоє варяться. Збреше один, другий його видасть.", "Троє в справі. Докинь четвертого для гостроти.", "Борщ готовий. У звіті видно, хто фантазер."];
+  const SPOT = [[128, 164], [178, 178], [228, 164], [270, 178]];
   let n = 0;
   document.querySelectorAll(".chip").forEach((b) => b.addEventListener("click", () => {
     if (b.disabled) return;
     b.disabled = true; n++;
     $("broth").style.fill = BROTH[n];
-    $("steam").style.setProperty("--steam", String(0.35 + n * 0.2));
-    const t = document.createElementNS(NS, "text");
-    t.setAttribute("x", b.dataset.x); t.setAttribute("y", b.dataset.x === "200" ? 190 : 176);
-    t.setAttribute("text-anchor", "middle"); t.setAttribute("class", "bit"); t.textContent = b.textContent;
+    $("steam").style.setProperty("--steam", String(0.35 + n * 0.16));
+    const t = document.createElementNS(NS, "use"), at = SPOT[n - 1];
+    t.setAttribute("href", "#i-" + b.dataset.i); t.setAttribute("x", at[0] - 11); t.setAttribute("y", at[1] - 11);
+    t.setAttribute("width", 22); t.setAttribute("height", 22); t.setAttribute("class", "bit");
     $("bits").appendChild(t);
     const pot = $("potBody"); pot.classList.remove("lid-shake"); void pot.getBoundingClientRect(); pot.classList.add("lid-shake");
-    const s = $("say"); s.textContent = SAY[n]; s.classList.toggle("ready", n === 3);
+    const s = $("say"); s.textContent = SAY[n]; s.classList.toggle("ready", n === 4);
   }));
   $("copy").addEventListener("click", function () {
     const b = this, el = $("prompt"), t = el.textContent;
