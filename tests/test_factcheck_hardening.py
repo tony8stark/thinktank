@@ -214,6 +214,29 @@ def test_chrome_discovery_and_parallel_profiles(fc, tmp_path, monkeypatch):
     assert fc.chrome_path() == "/fake/chromium"
 
 
+def test_chrome_and_edge_are_found_on_windows(fc, tmp_path, monkeypatch):
+    monkeypatch.delenv("THINKTANK_CHROME", raising=False)
+    monkeypatch.setattr(fc.headreg, "WINDOWS", True)
+    monkeypatch.setattr(fc.shutil, "which", lambda name: None)
+    roots = {k: tmp_path / d for k, d in (("ProgramFiles", "pf"), ("ProgramFiles(x86)", "pf86"), ("LOCALAPPDATA", "local"))}
+    for k, d in roots.items(): monkeypatch.setenv(k, str(d))
+    def install(root, *tail):
+        exe = roots[root].joinpath(*tail); exe.parent.mkdir(parents=True); exe.write_bytes(b""); return str(exe)
+    assert fc.chrome_path() is None
+    edge = install("ProgramFiles(x86)", "Microsoft", "Edge", "Application", "msedge.exe")
+    assert fc.chrome_path() == edge
+    user_chrome = install("LOCALAPPDATA", "Google", "Chrome", "Application", "chrome.exe")
+    assert fc.chrome_path() == user_chrome          # Chrome wins over Edge wherever it is installed
+    machine_chrome = install("ProgramFiles", "Google", "Chrome", "Application", "chrome.exe")
+    assert fc.chrome_path() == machine_chrome
+    monkeypatch.setenv("THINKTANK_CHROME", "D:/tools/chrome.exe")
+    assert fc.chrome_path() == "D:/tools/chrome.exe"
+    monkeypatch.delenv("THINKTANK_CHROME")
+    for k in roots: monkeypatch.delenv(k)           # a service account without these variables: PATH only
+    monkeypatch.setattr(fc.shutil, "which", lambda name: "C:/bin/msedge.exe" if name == "msedge" else None)
+    assert fc.chrome_path() == "C:/bin/msedge.exe"
+
+
 class Response(io.BytesIO):
     status = 200
     headers = {"Content-Type": "text/html"}

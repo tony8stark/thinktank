@@ -638,9 +638,18 @@ class RenderProxy(http.server.BaseHTTPRequestHandler):
     def do_GET(self): self.forward()
 
 
+def windows_browsers():
+    """Where the Chrome and Edge installers put the program on Windows: per machine, 32-bit, per user. Chrome first."""
+    roots = [r for r in (os.environ.get(k) for k in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA")) if r]
+    return [os.path.join(r, *tail) for tail in (("Google", "Chrome", "Application", "chrome.exe"),
+                                                ("Microsoft", "Edge", "Application", "msedge.exe")) for r in roots]
+
+
 def chrome_path():
-    return (os.environ.get("THINKTANK_CHROME") or (CHROME if os.path.isfile(CHROME) else None)
-            or next((p for n in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser")
+    """Chrome, Chromium or (on Windows) Edge: THINKTANK_CHROME, then the usual install place, then PATH."""
+    fixed = windows_browsers() if headreg.WINDOWS else [CHROME]
+    return (os.environ.get("THINKTANK_CHROME") or next((p for p in fixed if os.path.isfile(p)), None)
+            or next((p for n in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "chrome", "msedge")
                      if (p := shutil.which(n))), None))
 
 

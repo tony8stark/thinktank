@@ -1135,16 +1135,30 @@ def test_plain_python_start_is_utf8_and_lf(tmp_path, env, script):
         assert p.returncode == 2 and 'мій' in p.stderr.decode('utf-8')   # the invalid name comes back readable
 
 
+def test_folder_uri_is_the_form_agy_writes_itself(env):
+    m = load(env)
+    assert m.folder_uri('F:\\prog\\agy-thinktank', windows=True) == 'file:///f%3A/prog/agy-thinktank'
+    assert m.folder_uri('C:\\Users\\Іван Франко\\agy thinktank', windows=True) == (
+        'file:///c%3A/Users/%D0%86%D0%B2%D0%B0%D0%BD%20%D0%A4%D1%80%D0%B0%D0%BD%D0%BA%D0%BE/agy%20thinktank')
+    assert m.folder_uri('\\\\server\\share\\agy', windows=True) == 'file://server/share/agy'
+    assert m.folder_uri('/Users/a b/agy-thinktank', windows=False) == 'file:///Users/a b/agy-thinktank'
+
+
 @pytest.mark.skipif(os.name != 'nt', reason='file URIs with a drive letter')
 def test_agy_project_uri_forms_on_windows(tmp_path, env):
     m = load(env); projects = tmp_path / '.gemini/config/projects'; projects.mkdir(parents=True)
     folder = tmp_path / 'agy folder'
     assert m.ensure_agy_project('thinktank', [], str(folder))[0] == 'created'
     entry, = projects.glob('*.json'); data = json.loads(entry.read_text())
-    assert data['projectResources']['resources'][0]['folderUri'] == 'file://' + str(folder)
-    slashes = 'file:///' + str(folder).replace('\\', '/').replace(' ', '%20')
-    data['projectResources']['resources'][0]['folderUri'] = slashes; entry.write_text(json.dumps(data))
+    own = data['projectResources']['resources'][0]['folderUri']
+    drive, rest = str(folder).replace('\\', '/').split(':', 1)
+    assert own == 'file:///' + drive.lower() + '%3A' + rest.replace(' ', '%20') and '\\' not in own
     assert m.ensure_agy_project('thinktank', [], str(folder))[0] == 'present'
-    assert json.loads(entry.read_text())['projectResources']['resources'][0]['folderUri'] == slashes
-    data['projectResources']['resources'][0]['folderUri'] = slashes + '-other'; entry.write_text(json.dumps(data))
+    # the spellings earlier versions wrote name the same folder: left alone
+    for other in ('file:///' + str(folder).replace('\\', '/').replace(' ', '%20'), 'file://' + str(folder)):
+        data['projectResources']['resources'][0]['folderUri'] = other; entry.write_text(json.dumps(data))
+        assert m.ensure_agy_project('thinktank', [], str(folder))[0] == 'present'
+        assert json.loads(entry.read_text())['projectResources']['resources'][0]['folderUri'] == other
+    data['projectResources']['resources'][0]['folderUri'] = own + '-other'; entry.write_text(json.dumps(data))
     assert m.ensure_agy_project('thinktank', [], str(folder))[0] == 'repaired'
+    assert json.loads(entry.read_text())['projectResources']['resources'][0]['folderUri'] == own

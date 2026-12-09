@@ -110,7 +110,7 @@ Only Claude Code is required. The skills detect what else is installed and size 
 | + [OpenCode](https://opencode.ai) CLI, 1.x or 2.x | any model you have set up in OpenCode, once you add a head for it (below) |
 | + a local model server: [Ollama](https://ollama.com), [LM Studio](https://lmstudio.ai) (or LM Studio Bionic), llama.cpp, vLLM, Jan | local heads you add yourself (below): private and free per call, but weaker than hosted models; ThinkTank only, never picked automatically |
 
-Also `python3` (3.9 or newer) and `perl` (preinstalled on macOS and most Linux distributions). For factcheck, optionally `pdftotext` (PDF quotes; `brew install poppler` or `apt install poppler-utils`) and Chrome or Chromium for JS-heavy pages (found automatically; set `THINKTANK_CHROME` to a binary to override). Works on macOS and Linux; Windows is experimental, see below.
+Also `python3` (3.9 or newer) and `perl` (preinstalled on macOS and most Linux distributions). For factcheck, optionally `pdftotext` (PDF quotes; `brew install poppler` or `apt install poppler-utils`) and Chrome or Chromium for JS-heavy pages (found automatically, on Windows also Edge; set `THINKTANK_CHROME` to a binary to override). Works on macOS and Linux; Windows is experimental, see below.
 
 codex heads run with `-c 'notify=[]'`, so the `notify` hook in your `~/.codex/config.toml` does not fire for them. The Codex desktop app points that hook at its Computer Use helper, which sends Apple Events; started from a head, it made macOS ask whether "claude" may control "Codex Computer Use". The plugin never needed that access: if you still see the dialog on an older version, "Don't Allow" is safe.
 
@@ -118,7 +118,7 @@ Detection means a CLI is on `PATH` or a key is in the environment; it does not c
 
 ### Windows (experimental)
 
-The scripts run on native Windows since this version, but so far only the test suite has run there (GitHub's `windows-latest` runner, with fake CLIs). Nobody has yet done a real panel run on a Windows machine, so treat it as untested until the list at the end of this section is confirmed.
+The scripts run on native Windows since this version. Besides the test suite on GitHub's `windows-latest` runner (fake CLIs), one person has run it on one real machine; what that run showed and what is still open is at the end of this section.
 
 What it needs on Windows:
 
@@ -137,14 +137,21 @@ What differs from macOS and Linux:
 - A command head's program must be something Windows can start: an `.exe`, a `.cmd`, or an interpreter followed by the script, such as `["C:\\Python312\\python.exe", "C:\\tools\\head.py"]`.
 - From a clone, write `bash scripts/py heads.py list` where this README says `python3 scripts/heads.py list`.
 
-Not yet confirmed on a real Windows machine (CI cannot show these):
+Confirmed on a real machine (a colleague's run of commit `4309a02` of the Windows branch; Windows 11 Pro 23H2, Git Bash, Python 3.11.7 from Anaconda, codex-cli 0.155.1 installed by npm as `codex.cmd`, agy 1.5.25):
 
-1. Installing the plugin in Claude Code on Windows and the reminder hook printing its line there.
-2. A panel run with the real codex CLI (`codex.cmd` from npm or `codex.exe` from winget): the answer file, the token counts read from `%USERPROFILE%\.codex\sessions`, the read-only sandbox. This version starts `codex.cmd` through Python and `cmd.exe`, not through perl as on macOS, so the first thing to look at is whether the codex head answers at all.
-3. A Gemini head through `agy` on this version. A colleague's own patch of 1.10.0 answered through agy 1.5.25 on Windows 11 with the project folder written as `file://C:\Users\...`, which is the form this version writes too; the run itself has not been repeated on this code.
-4. An OpenCode head with the real `opencode.exe`.
-5. Stopping a run halfway (Esc in Claude Code): whether head processes are left running.
-6. FactCheck's page fetching with Chrome for JS-heavy pages, and `pdftotext`.
+- Installing the plugin in Claude Code; the reminder hook prints its line on every prompt.
+- A panel of two codex heads and one Gemini head with a Ukrainian brief: three answers, Cyrillic intact, codex token counts read from `%USERPROFILE%\.codex\sessions`, `sandbox: read-only` in the codex log.
+- A 5-second timeout ends both kinds of head as `timeout` and leaves no processes. Ending the runner's process tree (`taskkill /T /F`, or `kill -TERM` from Git Bash) leaves none either.
+- `scripts/py` picks a working Python when the first `python3` on PATH is the Microsoft Store stub.
+- FactCheck reads PDFs with the `pdftotext` that Git for Windows ships, and renders a JS-heavy page with Chrome when `THINKTANK_CHROME` names it (the temporary profile is removed).
+
+Still open (CI cannot show these):
+
+1. Chrome or Edge found without `THINKTANK_CHROME`. The run above did not find Chrome; the lookup in the usual install folders was added after it and has only run in tests.
+2. The agy project folder. Since that run the folder is written the way agy writes it for its own projects (`file:///c%3A/Users/...`). The panel answers either way, because the project is picked by name; whether agy ties the folder to the project has not been shown.
+3. An OpenCode head with the real `opencode.exe`.
+4. Esc in Claude Code during a run (the run above used `taskkill /T /F` on the runner as a stand-in).
+5. A script started directly with `python` instead of `scripts/py`: the restart in UTF-8 mode was added after that run and has only run on the CI runner.
 
 ## Adding or changing heads
 

@@ -505,6 +505,16 @@ def same_folder(project_resources, folder):
     return plain(rest) == plain(folder)
 
 
+def folder_uri(folder, windows=WINDOWS):
+    """The folder's file URI. On Windows in the form agy writes for a project it creates itself (seen with agy 1.5.25:
+    file:///f%3A/prog/...): forward slashes, lowercase drive letter, the colon and other special characters as %XX."""
+    if not windows: return "file://" + folder
+    slashes = folder.replace("\\", "/")
+    if slashes.startswith("//"): return "file:" + urllib.parse.quote(slashes, safe="/")  # \\server\share
+    if slashes[1:2] == ":": slashes = slashes[0].lower() + slashes[1:]
+    return "file:///" + urllib.parse.quote(slashes, safe="/")
+
+
 def ensure_agy_project(name, grants, folder):
     """Ensure a scoped agy project with exactly the requested allow list."""
     projects = os.path.expanduser("~/.gemini/config/projects")
@@ -520,10 +530,9 @@ def ensure_agy_project(name, grants, folder):
         if not matches:
             pid = str(uuid.uuid4())
             matches = [(os.path.join(projects, pid + ".json"), {"id": pid, "name": name})]
-        # On Windows this writes file://C:\Users\...: the form a real panel run answered with (agy 1.5.25, Windows 11).
-        # Whether agy also reads file:///C:/Users/... is not known, so an entry that names the same folder in that
-        # form is left as it is instead of being rewritten.
-        resources = {"resources": [{"folderUri": "file://" + folder}]}
+        # An entry that names the same folder in another spelling (file://C:\Users\..., file:///C:/Users/...: what
+        # earlier versions of this code wrote) is left as it is: a real panel run answered with both.
+        resources = {"resources": [{"folderUri": folder_uri(folder)}]}
         permissions = {"permissionGrants": {"allow": list(grants)}}
         for path, d in matches:
             if d.get("permissionGrants") == permissions and (
