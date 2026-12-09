@@ -13,7 +13,7 @@ def env(tmp_path, monkeypatch):
 
 
 def run(tmp_path, env, spec='sol:1', text='brief', args=None):
-    brief = tmp_path / 'input.md'; brief.write_text(text)
+    brief = tmp_path / 'input.md'; brief.write_bytes(text.encode())   # bytes: text mode would add \r on Windows
     return subprocess.run(['bash', RUNNER, str(tmp_path / 'run'), str(brief), '--heads', spec] + (args or []),
                           env=env, capture_output=True, text=True, timeout=20)
 
@@ -536,7 +536,8 @@ def test_agy_stream_preserves_large_brief(tmp_path, env, prompt):
     result = run(tmp_path, env, 'gemini', prompt)
     assert result.returncode == 0, result.stdout + result.stderr
     expected = prompt.replace('\r\n', '\n').encode()
-    assert (scratch / 'received').read_bytes() == expected
+    received = (scratch / 'received').read_bytes()
+    assert len(received) == len(expected) and received == expected, 'brief changed on the way'   # no diff of 400 KB
     data = meta(tmp_path, 'gemini')
     assert data['prompt_tok'] == 9 + (len(expected) + 149999) // 150000
     assert data['completion_tok'] == 3 and data['reasoning_tok'] == 2
