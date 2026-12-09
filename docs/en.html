@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#fdfdfb">
+<title>ThinkTank: don't trust one AI</title>
+<meta name="description" content="A free Claude Code plugin by Alex Borshch. It asks several AIs the same question separately, merges one report and checks the facts in a text against sources. What you need and how to install it with one message.">
+<link rel="alternate" hreflang="uk" href="https://alex-borshch.com/thinktank/">
+<link rel="alternate" hreflang="en" href="https://alex-borshch.com/thinktank/en/">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Balsamiq+Sans:wght@400;700&family=IBM+Plex+Mono&display=swap">
+<style>
+  :root {
+    --bg: #fdfdfb; --ink: #1a1a1a; --muted: #6b6b6b; --rule: #e4e4e0; --link: #1a4d8f; --beet: #8f1436; --broth: #e3ecec;
+    --sans: "Balsamiq Sans", "Comic Sans MS", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --hand: "Caveat", "Segoe Print", "Bradley Hand", cursive;
+    --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+    --blob: 255px 18px 225px 18px / 18px 225px 18px 255px;
+  }
+  * { box-sizing: border-box; }
+  html { color-scheme: light; background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 18px; line-height: 1.55; -webkit-font-smoothing: antialiased; scroll-behavior: smooth; }
+  body { margin: 0; }
+  a { color: var(--link); text-underline-offset: 0.15em; }
+  button { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--link); outline-offset: 3px; border-radius: 4px; }
+  .col { max-width: 60rem; margin: 0 auto; padding: 0 1.25rem; }
+  .top { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding-top: 1.25rem; font-size: 0.9375rem; }
+  .top a.home { color: var(--ink); font-weight: 700; text-decoration: none; }
+  .top a.home:hover { text-decoration: underline; }
+  .top .links { display: flex; gap: 1.1rem; white-space: nowrap; }
+  .top a.home { white-space: nowrap; }
+
+  .hero { display: grid; gap: 1.5rem 3rem; grid-template-columns: 1fr; align-items: center; padding-top: 2rem; padding-bottom: 3rem; }
+  @media (min-width: 820px) { .hero { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); padding-top: 3.5rem; } }
+  h1 { font-size: clamp(2.1rem, 5.4vw, 3.3rem); line-height: 1.08; letter-spacing: -0.01em; font-weight: 700; margin: 0 0 1rem; text-wrap: balance; }
+  h1 span { color: var(--beet); }
+  .lede { margin: 0 0 1.6rem; max-width: 31rem; }
+  .cta { display: inline-block; font-family: var(--hand); font-weight: 700; font-size: 1.7rem; line-height: 1; color: var(--bg); background: var(--beet); text-decoration: none; padding: 0.75rem 1.5rem 0.85rem; border: 2.5px solid var(--ink); border-radius: var(--blob); transform: rotate(-1.5deg); transition: transform 180ms cubic-bezier(.3,1.6,.5,1); }
+  .cta:hover { transform: rotate(1deg) scale(1.04); }
+  .free { display: block; font-family: var(--hand); font-size: 1.35rem; color: var(--muted); margin-top: 0.9rem; transform: rotate(-1deg); }
+
+  .stage { position: relative; width: 100%; max-width: 26rem; margin: 0 auto; order: -1; }
+  @media (min-width: 820px) { .stage { order: 0; } }
+  .stage svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .ink { fill: none; stroke: var(--ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+  .paper { fill: var(--bg); }
+  #broth { fill: var(--broth); transition: fill 900ms ease; }
+  .steam path { fill: none; stroke: #b9b9b4; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 10 14; animation: steam 2.6s linear infinite; opacity: var(--steam, 0.35); transition: opacity 800ms; }
+  .steam path:nth-child(2) { animation-duration: 3.3s; animation-delay: -1s; }
+  .steam path:nth-child(3) { animation-duration: 2.9s; animation-delay: -2s; }
+  @keyframes steam { to { stroke-dashoffset: -48; } }
+  .flame { fill: #f08a24; stroke: var(--ink); stroke-width: 2.5; stroke-linejoin: round; transform-box: fill-box; transform-origin: 50% 100%; animation: flick 0.9s ease-in-out infinite alternate; }
+  .flame:nth-child(2) { animation-duration: 0.7s; animation-delay: -0.3s; }
+  .flame:nth-child(3) { animation-duration: 1.1s; animation-delay: -0.6s; }
+  .flame:nth-child(4) { animation-duration: 0.8s; animation-delay: -0.1s; }
+  @keyframes flick { from { transform: scaleY(0.82) skewX(-4deg); } to { transform: scaleY(1.12) skewX(5deg); } }
+  .chips { display: flex; flex-wrap: wrap; gap: 0.5rem 0.7rem; justify-content: center; margin-top: 0.4rem; }
+  .chip { font-family: var(--hand); font-weight: 700; font-size: 1.6rem; line-height: 1; background: var(--bg); border: 2.5px solid var(--ink); border-radius: var(--blob); padding: 0.45rem 1rem 0.55rem; cursor: pointer; transition: transform 200ms cubic-bezier(.3,1.6,.5,1), opacity 300ms; }
+  .chip { display: inline-flex; align-items: center; gap: 0.45rem; }
+  .chip svg { width: 1.15rem; height: 1.15rem; fill: currentColor; flex: none; }
+  .chip:nth-child(1) { transform: rotate(-3deg); } .chip:nth-child(2) { transform: rotate(2deg); } .chip:nth-child(3) { transform: rotate(-1deg); } .chip:nth-child(4) { transform: rotate(2.5deg); }
+  .chip:hover:not(:disabled) { transform: rotate(0) scale(1.1); }
+  .chip:disabled { opacity: 0.3; cursor: default; text-decoration: line-through; text-decoration-color: var(--beet); }
+  .say { font-family: var(--hand); font-size: 1.45rem; line-height: 1.15; text-align: center; margin: 0.8rem 0 0; min-height: 3.4rem; color: var(--muted); }
+  .say.ready { color: var(--beet); font-weight: 700; font-size: 1.75rem; animation: pop 500ms cubic-bezier(.3,1.5,.5,1) both; }
+  @keyframes pop { from { opacity: 0; transform: translateY(8px) scale(0.97); } to { opacity: 1; transform: none; } }
+  .lid-shake { animation: shake 420ms ease-in-out; transform-box: fill-box; transform-origin: 50% 80%; }
+  @keyframes shake { 20% { transform: rotate(-1.6deg); } 50% { transform: rotate(1.4deg) translateY(2px); } 80% { transform: rotate(-0.8deg); } }
+  .bit { fill: var(--bg); animation: pop 400ms both; }
+
+  section { padding: 2.6rem 0; border-top: 1px solid var(--rule); }
+  h2 { font-family: var(--hand); font-weight: 700; font-size: 2.5rem; line-height: 1; margin: 0 0 1.2rem; display: inline-block; transform: rotate(-2deg); }
+  h2::after { content: ""; display: block; height: 7px; margin-top: 2px; background: no-repeat center / 100% 100% url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 7' preserveAspectRatio='none'><path d='M2 4 C 20 1, 34 6, 58 3 S 100 5, 118 2' fill='none' stroke='%238f1436' stroke-width='2' stroke-linecap='round'/></svg>"); }
+  h3 { font-size: 1.05rem; font-weight: 700; margin: 0 0 0.3rem; }
+  p { margin: 0 0 1rem; }
+  .narrow { max-width: 40rem; }
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 1.4rem; margin-top: 1.4rem; }
+  .card { border: 2.5px solid var(--ink); border-radius: var(--blob); padding: 1.4rem 1.5rem 1.2rem; }
+  .card:nth-child(even) { border-radius: 18px 225px 18px 255px / 255px 18px 225px 18px; }
+  .card .name { font-family: var(--hand); font-weight: 700; font-size: 1.9rem; line-height: 1; color: var(--beet); display: block; margin-bottom: 0.1rem; }
+  .card .aka { font-size: 0.875rem; color: var(--muted); display: block; margin-bottom: 0.7rem; }
+  .card p:last-child { margin: 0; }
+  .big { font-size: 1.25rem; max-width: 40rem; }
+
+  .need { list-style: none; margin: 0; padding: 0; max-width: 44rem; }
+  .need li { display: grid; grid-template-columns: 10.5rem minmax(0, 1fr); gap: 0.3rem 1rem; padding: 0.9rem 0; border-bottom: 1px dashed var(--rule); }
+  .need .tag { font-family: var(--hand); font-size: 1.5rem; line-height: 1.15; color: var(--muted); white-space: nowrap; }
+  .need .must { color: var(--beet); font-weight: 700; }
+  .os { display: flex; flex-wrap: wrap; gap: 0.6rem 2.2rem; font-family: var(--hand); font-size: 1.9rem; line-height: 1.1; margin-bottom: 0.8rem; }
+  .os s { color: var(--muted); text-decoration-color: var(--beet); text-decoration-thickness: 2px; }
+  .os small { font-family: var(--sans); font-size: 0.8125rem; color: var(--muted); margin-left: 0.3rem; }
+
+  .note { position: relative; border: 2.5px solid var(--ink); border-radius: 14px 28px 16px 30px / 28px 14px 30px 16px; background: #fffdf3; padding: 1.3rem 1.4rem 4.6rem; font-family: var(--mono); font-size: 0.875rem; line-height: 1.65; max-width: 46rem; white-space: pre-wrap; word-break: break-word; transform: rotate(-0.4deg); margin: 1.2rem 0 1.6rem; }
+  .copy { position: absolute; right: 1rem; bottom: 0.9rem; font-family: var(--hand); font-weight: 700; font-size: 1.55rem; line-height: 1; color: var(--bg); background: var(--beet); border: 2.5px solid var(--ink); border-radius: var(--blob); padding: 0.5rem 1.2rem 0.6rem; cursor: pointer; transform: rotate(-2deg); transition: transform 180ms cubic-bezier(.3,1.6,.5,1); }
+  .copy:hover { transform: rotate(1deg) scale(1.05); }
+  .steps { margin: 0; padding: 0; list-style: none; counter-reset: s; max-width: 40rem; }
+  .steps li { counter-increment: s; position: relative; padding: 0.25rem 0 0.25rem 2.6rem; }
+  .steps li::before { content: counter(s) "."; position: absolute; left: 0.3rem; top: -0.15rem; font-family: var(--hand); font-weight: 700; font-size: 1.9rem; color: var(--beet); }
+  .asks { list-style: none; margin: 1.2rem 0; padding: 0; display: grid; gap: 0.6rem; max-width: 40rem; }
+  .asks li { font-family: var(--hand); font-size: 1.6rem; line-height: 1.15; border: 2px solid var(--ink); border-radius: var(--blob); padding: 0.55rem 1.1rem 0.65rem; justify-self: start; }
+  .asks li:nth-child(even) { transform: rotate(0.7deg); margin-left: 1.5rem; }
+  .asks li:nth-child(odd) { transform: rotate(-0.6deg); }
+  .flow { display: block; width: 100%; max-width: 40rem; height: auto; margin: 1.4rem 0 0.6rem; overflow: visible; }
+  .flow text { font-family: var(--hand); font-weight: 700; font-size: 27px; fill: var(--ink); text-anchor: middle; }
+  .flow .sm { font-size: 21px; font-weight: 500; fill: var(--muted); }
+  .flow .wall { fill: none; stroke: var(--beet); stroke-width: 2.5; stroke-dasharray: 7 9; stroke-linecap: round; }
+  .flow .lg { fill: var(--ink); }
+  .case { margin-top: 2rem; max-width: 52rem; }
+  .case h3 { font-size: 1.15rem; margin-bottom: 0.8rem; }
+  .vs { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1rem 1.4rem; }
+  .vs > div { border: 2.5px solid var(--ink); border-radius: var(--blob); padding: 1.1rem 1.3rem 1rem; }
+  .vs .alone { border-style: dashed; border-color: #a9a9a4; color: #3d3d3d; }
+  .vs .with { border-radius: 18px 225px 18px 255px / 255px 18px 225px 18px; background: #fffdf3; }
+  .vs .who { font-family: var(--hand); font-weight: 700; font-size: 1.6rem; line-height: 1; display: block; margin-bottom: 0.5rem; color: var(--muted); }
+  .vs .with .who { color: var(--beet); }
+  .vs p { margin: 0 0 0.6rem; font-size: 0.9375rem; } .vs p:last-child { margin: 0; }
+  .nums { list-style: none; margin: 1.4rem 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr)); gap: 1rem 1.2rem; max-width: 52rem; }
+  .nums li { border: 2px solid var(--ink); border-radius: var(--blob); padding: 0.8rem 1rem 0.7rem; font-size: 0.875rem; line-height: 1.35; }
+  .nums li:nth-child(even) { transform: rotate(0.6deg); } .nums li:nth-child(odd) { transform: rotate(-0.5deg); }
+  .nums b { display: block; font-family: var(--hand); font-size: 2.2rem; line-height: 1; color: var(--beet); margin-bottom: 0.2rem; white-space: nowrap; }
+  .tips { margin: 0; padding-left: 1.2rem; max-width: 40rem; } .tips li { margin-bottom: 0.5rem; } .tips li::marker { color: var(--beet); }
+  .sub { margin: 1.8rem 0 0.7rem; font-size: 1.15rem; }
+  kbd { font-family: var(--mono); font-size: 0.875rem; border: 1.5px solid var(--ink); border-radius: 6px; padding: 0.05rem 0.4rem; white-space: nowrap; background: #fffdf3; }
+  .fine { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1.2rem 2.5rem; }
+  .fine p { margin: 0; color: #3d3d3d; font-size: 0.9375rem; }
+  footer { padding: 1.2rem 0 2.5rem; font-size: 0.875rem; color: var(--muted); border-top: 1px solid var(--rule); display: flex; flex-wrap: wrap; gap: 0.4rem 1.6rem; }
+  @media (max-width: 560px) { .need li { grid-template-columns: 1fr; } .asks li:nth-child(even) { margin-left: 0; } }
+  @media (prefers-reduced-motion: reduce) { .steam path, .flame, .lid-shake, .say.ready, .bit { animation: none !important; } * { transition-duration: 1ms !important; } html { scroll-behavior: auto; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <filter id="wobble" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="4.5"/></filter>
+  <symbol id="i-gpt" viewBox="0 0 24 24"><path d="M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z"/></symbol>
+  <symbol id="i-gemini" viewBox="0 0 24 24"><path d="M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81"/></symbol>
+  <symbol id="i-claude" viewBox="0 0 24 24"><path d="m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"/></symbol>
+  <symbol id="i-or" viewBox="0 0 24 24"><path d="M16.778 1.844v1.919q-.569-.026-1.138-.032-.708-.008-1.415.037c-1.93.126-4.023.728-6.149 2.237-2.911 2.066-2.731 1.95-4.14 2.75-.396.223-1.342.574-2.185.798-.841.225-1.753.333-1.751.333v4.229s.768.108 1.61.333c.842.224 1.789.575 2.185.799 1.41.798 1.228.683 4.14 2.75 2.126 1.509 4.22 2.11 6.148 2.236.88.058 1.716.041 2.555.005v1.918l7.222-4.168-7.222-4.17v2.176c-.86.038-1.611.065-2.278.021-1.364-.09-2.417-.357-3.979-1.465-2.244-1.593-2.866-2.027-3.68-2.508.889-.518 1.449-.906 3.822-2.59 1.56-1.109 2.614-1.377 3.978-1.466.667-.044 1.418-.017 2.278.02v2.176L24 6.014Z"/></symbol>
+  <marker id="arr" viewBox="0 0 12 12" refX="9" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M2 2 L10 6 L2 10" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker>
+</defs></svg>
+
+<header class="top col">
+  <a class="home" href="/">Alex Borshch</a>
+  <span class="links"><a href="/thinktank/" hreflang="uk" lang="uk">Українською</a><a href="https://github.com/tony8stark/thinktank">GitHub</a></span>
+</header>
+
+<div class="hero col">
+  <div>
+    <h1>Don't trust one AI. <span>Grill several, one by one.</span></h1>
+    <p class="lede">ThinkTank puts different AIs in separate rooms: no hints, no group chat, nobody copies anybody. Then Claude compares their testimony and hands you one report in plain words.</p>
+    <a class="cta" href="#install">Install ThinkTank</a>
+    <span class="free">free, no scary commands</span>
+  </div>
+  <div class="stage">
+    <svg viewBox="0 0 400 410" role="img" aria-labelledby="potTitle">
+      <title id="potTitle">A pot on a stove with several AIs thrown in</title>
+      <g class="steam" id="steam">
+        <path d="M150 120 C135 100, 165 85, 150 62 C138 44, 160 30, 152 12"/>
+        <path d="M200 112 C186 92, 214 76, 200 54 C188 36, 210 22, 202 2"/>
+        <path d="M250 120 C236 100, 264 85, 250 62 C238 44, 260 30, 252 12"/>
+      </g>
+      <g id="potBody">
+        <g filter="url(#wobble)">
+          <path class="ink paper" d="M70 172 L84 322 C86 344, 110 352, 200 352 C290 352, 314 344, 316 322 L330 172"/>
+          <path class="ink" d="M68 196 C40 190, 30 214, 46 226 C54 232, 64 230, 72 226"/>
+          <path class="ink" d="M332 196 C360 190, 370 214, 354 226 C346 232, 336 230, 328 226"/>
+          <path class="ink" d="M104 250 C108 290, 112 312, 122 326" opacity="0.35"/>
+          <ellipse class="ink paper" cx="200" cy="172" rx="132" ry="36"/>
+        </g>
+        <ellipse id="broth" cx="200" cy="175" rx="116" ry="27"/>
+        <g id="bits"></g>
+        <g filter="url(#wobble)"><ellipse class="ink" cx="200" cy="175" rx="116" ry="27" stroke-width="2" opacity="0.55"/></g>
+      </g>
+      <g filter="url(#wobble)">
+        <path class="ink" d="M40 372 L360 372"/>
+        <path class="ink" d="M120 372 L120 396 M280 372 L280 396 M96 396 L304 396" opacity="0.5"/>
+      </g>
+      <g>
+        <path class="flame" d="M150 370 C140 360, 150 352, 152 342 C160 352, 164 360, 156 370Z"/>
+        <path class="flame" d="M184 370 C172 358, 184 348, 186 336 C196 348, 200 358, 192 370Z"/>
+        <path class="flame" d="M218 370 C206 358, 218 348, 220 336 C230 348, 234 358, 226 370Z"/>
+        <path class="flame" d="M250 370 C240 360, 250 352, 252 342 C260 352, 264 360, 256 370Z"/>
+      </g>
+    </svg>
+    <div class="chips" id="chips">
+      <button class="chip" type="button" data-i="gpt"><svg aria-hidden="true"><use href="#i-gpt"/></svg>GPT</button>
+      <button class="chip" type="button" data-i="gemini"><svg aria-hidden="true"><use href="#i-gemini"/></svg>Gemini</button>
+      <button class="chip" type="button" data-i="claude"><svg aria-hidden="true"><use href="#i-claude"/></svg>Claude</button>
+      <button class="chip" type="button" data-i="or"><svg aria-hidden="true"><use href="#i-or"/></svg>OpenRouter</button>
+    </div>
+    <p class="say" id="say" aria-live="polite">Throw all four into the pot. No mercy.</p>
+  </div>
+</div>
+
+<div class="col">
+<section>
+  <h2>What it is</h2>
+  <p class="narrow">ThinkTank is a free plugin for Claude Code by Alex Borshch. A plugin is a small add-on that teaches a program new tricks. Claude Code is a mode of the Claude desktop app (the Code tab) where Claude works with files on your computer.</p>
+  <p class="narrow">Two battle modes:</p>
+  <div class="two">
+    <div class="card">
+      <span class="name">Separate rooms</span><span class="aka">aka grilling them one by one</span>
+      <p>You ask Claude a question, and it quietly passes it to several AIs at once: GPT from OpenAI, Gemini from Google and one more Claude. There is no chat between them: each sits alone and never sees the others' answers, so they can't get their story straight.</p>
+      <p>Then Claude puts it all into one report: what everyone agrees on, what only one of them noticed (Claude checks that itself before showing you) and what nobody checked. Good for reviewing code, choosing between options, or deciding whether to believe a conclusion drawn from numbers.</p>
+    </div>
+    <div class="card">
+      <span class="name">Lie detector</span><span class="aka">aka fact-checking</span>
+      <p>You drop in a text before publishing, so you don't blush later. Several AIs look for a source for every claim: prices, dates, rules, requirements.</p>
+      <p>Then a plain stubborn program, not an AI, opens every page itself and checks that the quoted words are really there. You get a corrected text and a table: what changed and which source backs it.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>How it works</h2>
+  <p class="narrow">We call each separate request to an AI a "head". One head is one AI that answered alone, without peeking at the others. A panel usually has four or five heads: you can ask the same AI the same question twice, and the second time it notices different things.</p>
+  <svg class="flow" viewBox="0 0 640 500" role="img" aria-labelledby="flowT">
+    <title id="flowT">Diagram: you ask Claude, it hands the question to heads in separate rooms, then merges the answers into one report</title>
+    <g filter="url(#wobble)">
+      <rect class="ink paper" x="255" y="6" width="130" height="50" rx="14"/>
+      <rect class="ink paper" x="130" y="100" width="380" height="54" rx="14"/>
+      <rect class="ink paper" x="20" y="216" width="180" height="92" rx="14"/>
+      <rect class="ink paper" x="230" y="216" width="180" height="92" rx="14"/>
+      <rect class="ink paper" x="440" y="216" width="180" height="92" rx="14"/>
+      <rect class="ink paper" x="130" y="366" width="380" height="54" rx="14"/>
+      <rect class="ink" x="235" y="446" width="170" height="50" rx="14" style="fill:#8f1436"/>
+      <path class="ink" marker-end="url(#arr)" d="M320 58 L320 96"/>
+      <path class="ink" marker-end="url(#arr)" d="M240 156 L128 212"/>
+      <path class="ink" marker-end="url(#arr)" d="M320 156 L320 212"/>
+      <path class="ink" marker-end="url(#arr)" d="M400 156 L512 212"/>
+      <path class="ink" marker-end="url(#arr)" d="M128 310 L240 362"/>
+      <path class="ink" marker-end="url(#arr)" d="M320 310 L320 362"/>
+      <path class="ink" marker-end="url(#arr)" d="M512 310 L400 362"/>
+      <path class="ink" marker-end="url(#arr)" d="M320 422 L320 442"/>
+      <path class="wall" d="M215 204 L215 322 M425 204 L425 322"/>
+    </g>
+    <text x="320" y="40">You</text>
+    <text x="320" y="136">Claude hands out the question</text>
+    <use class="lg" href="#i-gpt" x="46" y="232" width="24" height="24"/><text x="122" y="254">GPT</text>
+    <use class="lg" href="#i-gemini" x="262" y="232" width="24" height="24"/><text x="336" y="254">Gemini</text>
+    <use class="lg" href="#i-claude" x="456" y="232" width="24" height="24"/><text x="552" y="254">Claude #2</text>
+    <text class="sm" x="110" y="290">alone in a room</text><text class="sm" x="320" y="290">alone in a room</text><text class="sm" x="530" y="290">alone in a room</text>
+    <text x="320" y="402">Claude compares and checks</text>
+    <text x="320" y="480" style="fill:#fdfdfb">One report</text>
+  </svg>
+  <ol class="steps">
+    <li>You ask Claude a question, same as always.</li>
+    <li>Claude writes one brief for everyone and sends it out at the same time.</li>
+    <li>The heads answer separately. They never see each other.</li>
+    <li>Claude merges the answers: what three or more heads said, what two said, and what only one said. Whatever only one said, Claude checks itself.</li>
+    <li>You get one report, and its last line shows what it cost.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>Why bother</h2>
+  <p class="big">One AI will happily say something dumb with a professor's face: invent a rule, mix up a number and not even blink. And you get to clean up.</p>
+  <p class="narrow">AIs from different companies get things wrong in different places, so several independent answers that match are more reliable than one confident storyteller.</p>
+</section>
+
+<section>
+  <h2>Without it and with it</h2>
+  <p class="narrow">These are not made-up examples. They are the author's own panels, with project names removed and the numbers left in.</p>
+  <div class="case">
+    <h3>Reviewing changes in a program before a release</h3>
+    <div class="vs">
+      <div class="alone"><span class="who">If you asked just one</span><p>The sharpest of the five heads found 16 of the 25 problems on its own. Which head will be the sharpest this time, you can't know in advance.</p></div>
+      <div class="with"><span class="who">With ThinkTank</span><p>All 25 problems. 14 were named by three or more heads, 5 by two, and 6 by only one.</p><p>Claude checked those six itself. One could not be checked, and the report says exactly that.</p></div>
+    </div>
+  </div>
+  <div class="case">
+    <h3>Why a site's impressions in Google dropped</h3>
+    <div class="vs">
+      <div class="alone"><span class="who">If you asked just one</span><p>One of the five heads confidently named the cause of the drop.</p></div>
+      <div class="with"><span class="who">With ThinkTank</span><p>The other four said the data can't tell you the cause. In the report it went under "Disagreements", marked "unresolved".</p><p>But all five agreed on the main thing: the spike in impressions came from automated data collection, not live readers, and the pages never left the search results. The readers were all still there.</p></div>
+    </div>
+  </div>
+  <div class="case">
+    <h3>Security review of a new sign-in from a phone</h3>
+    <div class="vs">
+      <div class="with"><span class="who">It cuts the other way too</span><p>Four heads piled up 42 remarks. Each was checked against the code: 5 turned out to be made up and never reached the to-do list. The rest got sorted: what to fix and what to leave as is.</p></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>What you need</h2>
+  <p class="narrow">The plugin itself is free and stays out of your wallet: it eats the limits of subscriptions you already have. What goes into the pot:</p>
+  <ul class="need">
+    <li><span class="tag must">required</span><span><a href="https://claude.com/pricing">A paid Claude subscription</a>: Pro or Max, the free plan has no Claude Code. Get the app <a href="https://claude.com/download">here</a>. With that alone the plugin already works: several separate Claudes confer.</span></li>
+    <li><span class="tag">recommended</span><span>Both, not one of the two. A ChatGPT subscription and the <a href="https://github.com/openai/codex">Codex</a> app: GPT joins the panel. And Gemini through Google's <a href="https://antigravity.google/">Antigravity</a> app. The most useful upgrade: other AI families, trained on other data. That variety gives a fuller answer instead of one tilted toward a single AI.</span></li>
+    <li><span class="tag">optional</span><span>An <a href="https://openrouter.ai/">OpenRouter</a> key: a pass to a whole pack of other AIs, paid per request. For those who find three cooks in the kitchen too few.</span></li>
+  </ul>
+</section>
+
+<section>
+  <h2>Which computers</h2>
+  <div class="os"><span>macOS<small>works</small></span><span>Linux<small>works</small></span><span><s>Windows</s><small>no borscht delivered here</small></span></div>
+  <p class="narrow">Windows is not supported: untested, and part of the plugin won't start there.</p>
+</section>
+
+<section id="install">
+  <h2>How to install</h2>
+  <p class="narrow">Put the smelling salts away: there are no commands to type. Copy this text, paste it into Claude Code, and let Claude do the dirty work: install its own supervisors.</p>
+  <div class="note"><span id="prompt">Install the ThinkTank plugin for me. Run these two commands in order: `claude plugin marketplace add tony8stark/thinktank`, then `claude plugin install thinktank@thinktank`. If there is no claude command, run the same commands through "$CLAUDE_CODE_EXECPATH". After that, check whether the programs codex and agy are on this computer and explain to me in plain words: what already works, what is missing, and what I should do to get GPT and Gemini into the panel too. Do not install anything else without my permission. At the end, tell me to restart Claude Code.</span><button class="copy" id="copy" type="button">Copy</button></div>
+  <ol class="steps">
+    <li>Open the Claude app, go to the Code tab and start a new chat.</li>
+    <li>Paste the copied text and send it. Yes, that's all the "magic".</li>
+    <li>Claude will ask permission to run the commands: say yes, it works for you.</li>
+    <li>Quit the Claude app and open it again. That's it, you're in the gang.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>How to use it</h2>
+  <p class="narrow">No spells for robots: write the way you would to a colleague. The plugin kicks in on its own when it fits. For example:</p>
+  <ul class="asks">
+    <li>Fact-check this article before we publish, so nobody throws tomatoes</li>
+    <li>Here are two contractors' terms: where's the catch and who do I pick?</li>
+    <li>Traffic dropped 20%. Is it a fire or a fluke?</li>
+    <li>Look over the code changes: did we fix it or quietly break the button next door?</li>
+  </ul>
+  <p class="narrow">Claude answered alone and you wanted a panel? Type <kbd>run thinktank</kbd>. Don't need a panel? <kbd>thinktank off</kbd> sends the helpers on a smoke break.</p>
+</section>
+
+<section>
+  <h2>What it will eat</h2>
+  <p class="narrow">A token is a piece of a word. Subscriptions count in tokens how much you have already talked to the AI. The plugin takes no money, but it does spend the limits of your subscriptions, and that is better known up front.</p>
+  <p class="narrow">Real numbers from 234 of the author's panels between 1 November and 9 December 2026. These are medians: half the panels cost less, half cost more.</p>
+  <ul class="nums">
+    <li><b>4 or 5</b>heads in one panel</li>
+    <li><b>~82k</b>tokens for one Claude head, from the Claude limit</li>
+    <li><b>~39k</b>for one GPT head, from the ChatGPT limit. There are usually two or three</li>
+    <li><b>~35k</b>for the Gemini head, from the Gemini limit</li>
+    <li><b>~209k</b>tokens in total for one panel</li>
+    <li><b>1.5-5 min</b>to wait for the report</li>
+  </ul>
+  <p class="narrow">Without a panel Claude just answers alone and none of this is spent. With a panel, for your Claude limit it is roughly as if one more Claude read the same material. Plus the main Claude's work on the report, which we did not measure. GPT and Gemini eat from their own subscriptions and leave the Claude limit alone.</p>
+  <p class="narrow">The author feeds it large chunks of code. A short question will cost you less. You will see your own numbers: the last line of every report shows them.</p>
+  <h3 class="sub">How not to burn your limit</h3>
+  <p class="narrow">On the cheapest subscriptions a panel is noticeable, so:</p>
+  <ul class="tips">
+    <li>Don't tune anything: the Claude and GPT heads already run at the lowest reasoning level (low). Several quick answers find more than one long, thoughtful one.</li>
+    <li>Don't call a panel over small stuff. The plugin stays quiet on simple tasks anyway, and <kbd>thinktank off</kbd> turns it off for the rest of the chat.</li>
+    <li>Give it less material: one file instead of a whole folder. Every head reads everything you hand over.</li>
+    <li>Claude limit melting? Set a lower reasoning level for the chat itself in Claude Code.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>The unpleasant parts</h2>
+  <div class="fine">
+    <div><h3>Where your text goes</h3><p>Your text is received by the companies whose AIs take part: Anthropic, OpenAI, Google, and with an OpenRouter key also OpenRouter and the owner of the AI you picked there. Don't hand over material you have no right to share with them.</p></div>
+    <div><h3>How long it takes</h3><p>A panel takes from a minute and a half to five minutes, fact-checking a long article takes longer. Enough time to pour yourself some borscht.</p></div>
+    <div><h3>How to update</h3><p>When a new version is out, a line about it appears at the end of the report. Reply "update thinktank" and Claude updates it itself.</p></div>
+    <div><h3>The service line</h3><p>The plugin adds one short service line to every message so Claude doesn't forget about the panel. Annoying? Type "turn off the thinktank reminder".</p></div>
+    <div><h3>Not a guarantee</h3><p>Several AIs make mistakes too, just less often. Keep your own head switched on: the last word belongs to a human.</p></div>
+  </div>
+</section>
+
+<footer>
+  <span>Cooked by Alex Borshch for people who don't take a machine's word for it.</span>
+  <span>Free, open source, MIT license.</span>
+  <a href="https://github.com/tony8stark/thinktank">GitHub</a>
+</footer>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const NS = "http://www.w3.org/2000/svg";
+  const BROTH = ["#e3ecec", "#dba3ac", "#c4576d", "#a12443", "#8f1436"];
+  const SAY = ["", "First one's in. Trust level so far: zero.", "Two simmering. If one lies, the other rats it out.", "Three on the case. Add a fourth for spice.", "Borscht is ready. The report shows who made things up."];
+  const SPOT = [[128, 164], [178, 178], [228, 164], [270, 178]];
+  let n = 0;
+  document.querySelectorAll(".chip").forEach((b) => b.addEventListener("click", () => {
+    if (b.disabled) return;
+    b.disabled = true; n++;
+    $("broth").style.fill = BROTH[n];
+    $("steam").style.setProperty("--steam", String(0.35 + n * 0.16));
+    const t = document.createElementNS(NS, "use"), at = SPOT[n - 1];
+    t.setAttribute("href", "#i-" + b.dataset.i); t.setAttribute("x", at[0] - 11); t.setAttribute("y", at[1] - 11);
+    t.setAttribute("width", 22); t.setAttribute("height", 22); t.setAttribute("class", "bit");
+    $("bits").appendChild(t);
+    const pot = $("potBody"); pot.classList.remove("lid-shake"); void pot.getBoundingClientRect(); pot.classList.add("lid-shake");
+    const s = $("say"); s.textContent = SAY[n]; s.classList.toggle("ready", n === 4);
+  }));
+  $("copy").addEventListener("click", function () {
+    const b = this, el = $("prompt"), t = el.textContent;
+    const done = () => { b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy"; }, 2000); };
+    const fallback = () => { const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r); try { document.execCommand("copy"); done(); } catch (e) { b.textContent = "Selected: press Ctrl+C"; } };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, fallback); else fallback();
+  });
+})();
+</script>
+</body>
+</html>

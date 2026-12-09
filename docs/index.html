@@ -6,6 +6,8 @@
 <meta name="theme-color" content="#fdfdfb">
 <title>ThinkTank: не вір одному AI</title>
 <meta name="description" content="Безкоштовний плагін до Claude Code від Олексія Борща. Допитує кілька AI поодинці, зводить один звіт і перевіряє факти в тексті за джерелами. Що потрібно і як встановити одним повідомленням.">
+<link rel="alternate" hreflang="uk" href="https://alex-borshch.com/thinktank/">
+<link rel="alternate" hreflang="en" href="https://alex-borshch.com/thinktank/en/">
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -28,6 +30,8 @@
   .top { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding-top: 1.25rem; font-size: 0.9375rem; }
   .top a.home { color: var(--ink); font-weight: 700; text-decoration: none; }
   .top a.home:hover { text-decoration: underline; }
+  .top .links { display: flex; gap: 1.1rem; white-space: nowrap; }
+  .top a.home { white-space: nowrap; }
 
   .hero { display: grid; gap: 1.5rem 3rem; grid-template-columns: 1fr; align-items: center; padding-top: 2rem; padding-bottom: 3rem; }
   @media (min-width: 820px) { .hero { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); padding-top: 3.5rem; } }
@@ -139,7 +143,7 @@
 
 <header class="top col">
   <a class="home" href="/">Олексій Борщ</a>
-  <a href="https://github.com/tony8stark/thinktank">Код на GitHub</a>
+  <span class="links"><a href="/thinktank/en/" hreflang="en" lang="en">English</a><a href="https://github.com/tony8stark/thinktank">GitHub</a></span>
 </header>
 
 <div class="hero col">
