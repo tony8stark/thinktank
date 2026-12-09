@@ -12,33 +12,17 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Balsamiq+Sans:wght@400;700&family=IBM+Plex+Mono&display=swap">
+<link rel="stylesheet" href="https://alex-borshch.com/brand/brand.css">
 <style>
-  :root {
-    --bg: #fdfdfb; --ink: #1a1a1a; --muted: #6b6b6b; --rule: #e4e4e0; --link: #1a4d8f; --beet: #8f1436; --broth: #e3ecec;
-    --sans: "Balsamiq Sans", "Comic Sans MS", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    --hand: "Caveat", "Segoe Print", "Bradley Hand", cursive;
-    --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
-    --blob: 255px 18px 225px 18px / 18px 225px 18px 255px;
-  }
-  * { box-sizing: border-box; }
-  html { color-scheme: light; background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 18px; line-height: 1.55; -webkit-font-smoothing: antialiased; scroll-behavior: smooth; }
-  body { margin: 0; }
-  a { color: var(--link); text-underline-offset: 0.15em; }
-  button { font: inherit; color: inherit; }
-  :focus-visible { outline: 2px solid var(--link); outline-offset: 3px; border-radius: 4px; }
+  html { scroll-behavior: smooth; }
   .col { max-width: 60rem; margin: 0 auto; padding: 0 1.25rem; }
-  .top { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding-top: 1.25rem; font-size: 0.9375rem; }
-  .top a.home { color: var(--ink); font-weight: 700; text-decoration: none; }
-  .top a.home:hover { text-decoration: underline; }
-  .top .links { display: flex; gap: 1.1rem; white-space: nowrap; }
-  .top a.home { white-space: nowrap; }
 
   .hero { display: grid; gap: 1.5rem 3rem; grid-template-columns: 1fr; align-items: center; padding-top: 2rem; padding-bottom: 3rem; }
   @media (min-width: 820px) { .hero { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); padding-top: 3.5rem; } }
   h1 { font-size: clamp(2.1rem, 5.4vw, 3.3rem); line-height: 1.08; letter-spacing: -0.01em; font-weight: 700; margin: 0 0 1rem; text-wrap: balance; }
   h1 span { color: var(--beet); }
   .lede { margin: 0 0 1.6rem; max-width: 31rem; }
-  .cta { display: inline-block; font-family: var(--hand); font-weight: 700; font-size: 1.7rem; line-height: 1; color: var(--bg); background: var(--beet); text-decoration: none; padding: 0.75rem 1.5rem 0.85rem; border: 2.5px solid var(--ink); border-radius: var(--blob); transform: rotate(-1.5deg); transition: transform 180ms cubic-bezier(.3,1.6,.5,1); }
+  .cta { font-size: 1.7rem; padding: 0.75rem 1.5rem 0.85rem; transform: rotate(-1.5deg); }
   .cta:hover { transform: rotate(1deg) scale(1.04); }
   .free { display: block; font-family: var(--hand); font-size: 1.35rem; color: var(--muted); margin-top: 0.9rem; transform: rotate(-1deg); }
 
@@ -72,8 +56,7 @@
   .bit { fill: var(--bg); animation: pop 400ms both; }
 
   section { padding: 2.6rem 0; border-top: 1px solid var(--rule); }
-  h2 { font-family: var(--hand); font-weight: 700; font-size: 2.5rem; line-height: 1; margin: 0 0 1.2rem; display: inline-block; transform: rotate(-2deg); }
-  h2::after { content: ""; display: block; height: 7px; margin-top: 2px; background: no-repeat center / 100% 100% url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 7' preserveAspectRatio='none'><path d='M2 4 C 20 1, 34 6, 58 3 S 100 5, 118 2' fill='none' stroke='%238f1436' stroke-width='2' stroke-linecap='round'/></svg>"); }
+  h2 { font-size: 2.5rem; margin: 0 0 1.2rem; }
   h3 { font-size: 1.05rem; font-weight: 700; margin: 0 0 0.3rem; }
   p { margin: 0 0 1rem; }
   .narrow { max-width: 40rem; }
@@ -94,7 +77,7 @@
   .os small { font-family: var(--sans); font-size: 0.8125rem; color: var(--muted); margin-left: 0.3rem; }
 
   .note { position: relative; border: 2.5px solid var(--ink); border-radius: 14px 28px 16px 30px / 28px 14px 30px 16px; background: #fffdf3; padding: 1.3rem 1.4rem 4.6rem; font-family: var(--mono); font-size: 0.875rem; line-height: 1.65; max-width: 46rem; white-space: pre-wrap; word-break: break-word; transform: rotate(-0.4deg); margin: 1.2rem 0 1.6rem; }
-  .copy { position: absolute; right: 1rem; bottom: 0.9rem; font-family: var(--hand); font-weight: 700; font-size: 1.55rem; line-height: 1; color: var(--bg); background: var(--beet); border: 2.5px solid var(--ink); border-radius: var(--blob); padding: 0.5rem 1.2rem 0.6rem; cursor: pointer; transform: rotate(-2deg); transition: transform 180ms cubic-bezier(.3,1.6,.5,1); }
+  .copy { position: absolute; right: 1rem; bottom: 0.9rem; font-size: 1.55rem; padding: 0.5rem 1.2rem 0.6rem; transform: rotate(-2deg); }
   .copy:hover { transform: rotate(1deg) scale(1.05); }
   .steps { margin: 0; padding: 0; list-style: none; counter-reset: s; max-width: 40rem; }
   .steps li { counter-increment: s; position: relative; padding: 0.25rem 0 0.25rem 2.6rem; }
@@ -141,8 +124,8 @@
   <marker id="arr" viewBox="0 0 12 12" refX="9" refY="6" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M2 2 L10 6 L2 10" fill="none" stroke="#1a1a1a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></marker>
 </defs></svg>
 
-<header class="top col">
-  <a class="home" href="/">Alex Borshch</a>
+<header class="top">
+  <a class="brand" href="/?lang=en"><img src="https://alex-borshch.com/brand/pot.svg" alt="" width="40" height="40"><span class="brand-name">Alex Borshch</span></a>
   <span class="links"><a href="/uk/thinktank/" hreflang="uk" lang="uk">Українською</a><a href="https://github.com/tony8stark/thinktank">GitHub</a></span>
 </header>
 
@@ -150,7 +133,7 @@
   <div>
     <h1>Don't trust one AI. <span>Grill several, one by one.</span></h1>
     <p class="lede">ThinkTank puts different AIs in separate rooms: no hints, no group chat, nobody copies anybody. Then Claude compares their testimony and hands you one report in plain words.</p>
-    <a class="cta" href="#install">Install ThinkTank</a>
+    <a class="cta beet-btn" href="#install">Install ThinkTank</a>
     <span class="free">free, no scary commands</span>
   </div>
   <div class="stage">
@@ -196,7 +179,7 @@
 
 <div class="col">
 <section>
-  <h2>What it is</h2>
+  <h2 class="squiggle">What it is</h2>
   <p class="narrow">ThinkTank is a free plugin for Claude Code by Alex Borshch. A plugin is a small add-on that teaches a program new tricks. Claude Code is a mode of the Claude desktop app (the Code tab) where Claude works with files on your computer.</p>
   <p class="narrow">Two battle modes:</p>
   <div class="two">
@@ -214,7 +197,7 @@
 </section>
 
 <section>
-  <h2>How it works</h2>
+  <h2 class="squiggle">How it works</h2>
   <p class="narrow">We call each separate request to an AI a "head". One head is one AI that answered alone, without peeking at the others. A panel usually has four or five heads: you can ask the same AI the same question twice, and the second time it notices different things.</p>
   <svg class="flow" viewBox="0 0 640 500" role="img" aria-labelledby="flowT">
     <title id="flowT">Diagram: you ask Claude, it hands the question to heads in separate rooms, then merges the answers into one report</title>
@@ -255,13 +238,13 @@
 </section>
 
 <section>
-  <h2>Why bother</h2>
+  <h2 class="squiggle">Why bother</h2>
   <p class="big">One AI will happily say something dumb with a professor's face: invent a rule, mix up a number and not even blink. And you get to clean up.</p>
   <p class="narrow">AIs from different companies get things wrong in different places, so several independent answers that match are more reliable than one confident storyteller.</p>
 </section>
 
 <section>
-  <h2>Without it and with it</h2>
+  <h2 class="squiggle">Without it and with it</h2>
   <p class="narrow">These are not made-up examples. They are the author's own panels, with project names removed and the numbers left in.</p>
   <div class="case">
     <h3>Reviewing changes in a program before a release</h3>
@@ -286,7 +269,7 @@
 </section>
 
 <section>
-  <h2>What you need</h2>
+  <h2 class="squiggle">What you need</h2>
   <p class="narrow">The plugin itself is free and stays out of your wallet: it eats the limits of subscriptions you already have. What goes into the pot:</p>
   <ul class="need">
     <li><span class="tag must">required</span><span><a href="https://claude.com/pricing">A paid Claude subscription</a>: Pro or Max, the free plan has no Claude Code. Get the app <a href="https://claude.com/download">here</a>. With that alone the plugin already works: several separate Claudes confer.</span></li>
@@ -296,15 +279,15 @@
 </section>
 
 <section>
-  <h2>Which computers</h2>
+  <h2 class="squiggle">Which computers</h2>
   <div class="os"><span>macOS<small>works</small></span><span>Linux<small>works</small></span><span><s>Windows</s><small>no borscht delivered here</small></span></div>
   <p class="narrow">Windows is not supported: untested, and part of the plugin won't start there.</p>
 </section>
 
 <section id="install">
-  <h2>How to install</h2>
+  <h2 class="squiggle">How to install</h2>
   <p class="narrow">Put the smelling salts away: there are no commands to type. Copy this text, paste it into Claude Code, and let Claude do the dirty work: install its own supervisors.</p>
-  <div class="note"><span id="prompt">Install the ThinkTank plugin for me. Run these two commands in order: `claude plugin marketplace add tony8stark/thinktank`, then `claude plugin install thinktank@thinktank`. If there is no claude command, run the same commands through "$CLAUDE_CODE_EXECPATH". After that, check whether the programs codex and agy are on this computer and explain to me in plain words: what already works, what is missing, and what I should do to get GPT and Gemini into the panel too. Do not install anything else without my permission. At the end, tell me to restart Claude Code.</span><button class="copy" id="copy" type="button">Copy</button></div>
+  <div class="note"><span id="prompt">Install the ThinkTank plugin for me. Run these two commands in order: `claude plugin marketplace add tony8stark/thinktank`, then `claude plugin install thinktank@thinktank`. If there is no claude command, run the same commands through "$CLAUDE_CODE_EXECPATH". After that, check whether the programs codex and agy are on this computer and explain to me in plain words: what already works, what is missing, and what I should do to get GPT and Gemini into the panel too. Do not install anything else without my permission. At the end, tell me to restart Claude Code.</span><button class="copy beet-btn" id="copy" type="button">Copy</button></div>
   <ol class="steps">
     <li>Open the Claude app, go to the Code tab and start a new chat.</li>
     <li>Paste the copied text and send it. Yes, that's all the "magic".</li>
@@ -314,7 +297,7 @@
 </section>
 
 <section>
-  <h2>How to use it</h2>
+  <h2 class="squiggle">How to use it</h2>
   <p class="narrow">No spells for robots: write the way you would to a colleague. The plugin kicks in on its own when it fits. For example:</p>
   <ul class="asks">
     <li>Fact-check this article before we publish, so nobody throws tomatoes</li>
@@ -326,7 +309,7 @@
 </section>
 
 <section>
-  <h2>What it will eat</h2>
+  <h2 class="squiggle">What it will eat</h2>
   <p class="narrow">A token is a piece of a word. Subscriptions count in tokens how much you have already talked to the AI. The plugin takes no money, but it does spend the limits of your subscriptions, and that is better known up front.</p>
   <p class="narrow">Real numbers from 234 of the author's panels between 1 November and 9 December 2026. These are medians: half the panels cost less, half cost more.</p>
   <ul class="nums">
@@ -350,7 +333,7 @@
 </section>
 
 <section>
-  <h2>The unpleasant parts</h2>
+  <h2 class="squiggle">The unpleasant parts</h2>
   <div class="fine">
     <div><h3>Where your text goes</h3><p>Your text is received by the companies whose AIs take part: Anthropic, OpenAI, Google, and with an OpenRouter key also OpenRouter and the owner of the AI you picked there. Don't hand over material you have no right to share with them.</p></div>
     <div><h3>How long it takes</h3><p>A panel takes from a minute and a half to five minutes, fact-checking a long article takes longer. Enough time to pour yourself some borscht.</p></div>
