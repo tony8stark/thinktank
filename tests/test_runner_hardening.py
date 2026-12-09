@@ -323,7 +323,7 @@ def test_group_exception_cleanup(tmp_path, env, monkeypatch):
 
 def test_relative_runner_uses_absolute_registry_path(tmp_path, env):
     import shlex
-    body = 'case "$1" in /*|-|-c) ;; *) echo "relative helper path" >&2; exit 9;; esac\nexec ' + shlex.quote(sys.executable) + ' "$@"'
+    body = 'case "$1" in /*|[A-Za-z]:*|-|-c) ;; *) echo "relative helper path" >&2; exit 9;; esac\nexec ' + shlex.quote(sys.executable) + ' "$@"'
     env['PATH'] = clean_path(tmp_path, fake_bin(tmp_path, 'python3', body))
     brief = tmp_path / 'brief.md'; brief.write_text('brief')
     p = subprocess.run(['bash', 'scripts/thinktank.sh', str(tmp_path / 'run'), str(brief), '--heads', 'opus:1'],
@@ -1081,3 +1081,42 @@ exit 1
     lines = [line for line in log.read_text().splitlines() if line.startswith("agy result error: ")]
     assert lines == ["agy result error: " + (message + " " + "x" * 6000)[:500]]
     assert head.failure_class(log, "agy") == reason
+
+
+def test_with_timeout_ends_the_tree_and_reports_142(tmp_path, env):
+    """heads.py with-timeout is the runner's timeout on Windows; it behaves the same on every system."""
+    pidfile = tmp_path / 'pid'; record = tmp_path / 'record'
+    grandchild = ("import os,signal,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);open(" + repr(str(pidfile))
+                  + ",'w').write(str(os.getpid()));time.sleep(60)")
+    code = "import subprocess,sys,time; subprocess.Popen([sys.executable,'-c'," + repr(grandchild) + "]); time.sleep(60)"
+    try:
+        p = cli(dict(env, THINKTANK_PGID=str(record)), 'with-timeout', '2', sys.executable, '-c', code)
+        assert p.returncode == 142, p.stderr
+        assert not alive(wait_file(pidfile)) and not record.exists()
+    finally:
+        if pidfile.exists(): force_kill(int(pidfile.read_text()))
+    assert cli(env, 'with-timeout', '5', sys.executable, '-c', 'raise SystemExit(7)').returncode == 7
+    assert cli(env, 'with-timeout', '5', str(tmp_path / 'no-such-program')).returncode == 127
+    for bad in ([], ['5'], ['0', 'x'], ['soon', 'x']):
+        p = cli(env, 'with-timeout', *bad)
+        assert p.returncode == 2 and 'usage:' in p.stderr
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='cmd.exe launchers exist only on Windows')
+def test_cmd_launcher_refuses_cmd_special_characters(tmp_path, env):
+    m = load(env)
+    launcher = tmp_path / 'tool.cmd'; launcher.write_text('@echo ran\n')
+    with pytest.raises(OSError, match='cmd.exe special character'):
+        m.run_in_group([str(tmp_path / 'tool'), '-o', 'C:/R&D/answer.md'], 5)
+    assert m.run_in_group([str(tmp_path / 'tool'), 'model_reasoning_effort="low"', 'notify=[]'], 5,
+                          stdout=subprocess.DEVNULL) == 0
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='the Windows stand-in for the owner and mode check')
+def test_command_heads_only_from_a_registry_inside_the_profile(tmp_path, env, monkeypatch):
+    registry = tmp_path / 'heads.json'
+    registry.write_text(json.dumps({'heads': {'cmd': dict(channel='command', model='m', command=[sys.executable])}}))
+    monkeypatch.setenv('HOME', str(tmp_path / 'profile'))   # the registry is now outside the profile
+    with pytest.raises(ValueError, match='inside your user profile'): load(dict(env, USERPROFILE=str(tmp_path / 'profile'))).registry()
+    monkeypatch.setenv('HOME', str(tmp_path))
+    assert 'cmd' in load(dict(env, USERPROFILE=str(tmp_path))).registry()

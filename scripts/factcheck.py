@@ -1232,6 +1232,11 @@ def cmd_pro(args):
     ledger_line(run, "gpt-pro", extra)
 
 
+def run_name(run):
+    """Last component of a run directory, whichever separator it was written with."""
+    return os.path.basename(run.rstrip("/" + os.sep))
+
+
 def cmd_misses(args):
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="backslashreplace")
@@ -1279,7 +1284,7 @@ def cmd_misses(args):
             if opts.list_rows:
                 ref = first(row, ("ref", "id", "form_id", "fact_id"), "-")
                 problem = first(row, ("problem", "issue", "fix"), "")
-                print(day, os.path.basename(run.rstrip("/" + os.sep)), ref, label, " ".join(problem.splitlines())[:160], sep="\t")
+                print(day, run_name(run), ref, label, " ".join(problem.splitlines())[:160], sep="\t")
             else:
                 labels[label] += 1
                 months[day[:7]] += 1
@@ -1293,7 +1298,7 @@ def cmd_misses(args):
                 print(f"{name}: {counts[name]}")
         print("top runs:")
         for run in sorted(runs, key=lambda r: (-runs[r], os.path.basename(r.rstrip(os.sep)), r))[:5]:
-            print(f"{os.path.basename(run.rstrip("/" + os.sep))}: {runs[run]}")
+            print(f"{run_name(run)}: {runs[run]}")
     if skipped:
         print(f"skipped {skipped} unreadable lines")
 

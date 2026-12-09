@@ -130,7 +130,9 @@ What the tests cover on Windows: the registry and `heads.py` commands, OpenRoute
 What differs from macOS and Linux:
 
 - A head that runs out of time is ended with its child processes through a Windows job object instead of a process group.
-- The check that `~/.config/thinktank/heads.json` is owned by you and not writable by others (the condition for command heads) is not made: Windows has no such mode bits, and the file sits in your user profile, which other standard users cannot write.
+- Command heads: Windows has no owner and mode bits to check on `heads.json`, so the condition there is that the file sits inside your user profile (other standard users cannot write there). A `THINKTANK_HEADS` that points outside the profile gets no command heads.
+- A CLI installed by npm is a `.cmd` file (`codex.cmd`), which Windows runs through `cmd.exe`. An argument with one of `& | < > ^ % !` in it cannot pass through that safely, so such a call is refused with a message; in practice that means a run folder or user name with `&` in it. A CLI installed as an `.exe` (winget, the standalone installers) has no such limit.
+- OpenCode takes the brief as a command-line argument, and a Windows command line holds 32,767 characters: there the runner stops at 30,000 bytes of brief for OpenCode (100,000 elsewhere).
 - `~` is your user profile: the registry is `%USERPROFILE%\.config\thinktank\heads.json`, caches are under `%USERPROFILE%\.cache\thinktank`.
 - A command head's program must be something Windows can start: an `.exe`, a `.cmd`, or an interpreter followed by the script, such as `["C:\\Python312\\python.exe", "C:\\tools\\head.py"]`.
 - From a clone, write `bash scripts/py heads.py list` where this README says `python3 scripts/heads.py list`.

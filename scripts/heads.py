@@ -28,7 +28,7 @@ same shape, a user entry replaces the default of that name, a null entry removes
 OpenRouter needs OPENROUTER_API_KEY in the environment. OpenCode needs the `opencode` CLI with a provider set up."""
 import sys, os, json, shutil, subprocess, signal, time, urllib.request, urllib.error
 import argparse, re, tempfile, uuid, glob, urllib.parse
-import ipaddress, math, hashlib, threading, queue, socket
+import ipaddress, math, hashlib, threading, queue, socket, errno
 
 WINDOWS = os.name == "nt"
 if WINDOWS: import msvcrt
@@ -65,7 +65,8 @@ def lock_file(f, block=True):
     while True:
         os.lseek(fd, 0, os.SEEK_SET)
         try: msvcrt.locking(fd, msvcrt.LK_NBLCK, 1); return
-        except OSError:
+        except OSError as e:
+            if e.errno not in (errno.EACCES, errno.EDEADLK): raise  # a broken descriptor is not a taken lock
             if not block: raise BlockingIOError("lock is taken") from None
             time.sleep(.05)
 
@@ -102,8 +103,10 @@ def win_job(p):
         job = k.CreateJobObjectW(None, None)
         if not job: return None
         info = Extended(); info.BasicLimitInformation.LimitFlags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-        k.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info))  # JobObjectExtendedLimitInformation
-        if not k.AssignProcessToJobObject(job, int(p._handle)):
+        # JobObjectExtendedLimitInformation. The process already runs: a helper it starts before the next line
+        # is outside the job (subprocess cannot start a process suspended), which is why kill_tree also runs taskkill.
+        if not (k.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info))
+                and k.AssignProcessToJobObject(job, int(p._handle))):
             k.CloseHandle(job); return None
         return job
     except Exception:
@@ -115,34 +118,52 @@ def spawn_group(cmd, **popen_kwargs):
     Windows also resolves the program through PATH and PATHEXT, because npm installs CLIs as `name.cmd`."""
     if not WINDOWS: return subprocess.Popen(cmd, start_new_session=True, **popen_kwargs)
     cmd = win_argv(cmd)
+    if cmd[0].lower().endswith((".cmd", ".bat")):
+        # Windows runs a batch file through cmd.exe, which reads & | < > ^ % ! in an argument as its own syntax
+        bad = next((a for a in cmd[1:] if re.search(r"[&|<>^%!\r\n]", str(a))), None)
+        if bad is not None:
+            raise OSError(f"cannot pass this argument through {os.path.basename(cmd[0])} safely: {str(bad)[:80]!r} "
+                          "(cmd.exe special character; use a folder without it, or install the CLI as an .exe)")
     p = subprocess.Popen(cmd, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP, **popen_kwargs)
     p.thinktank_job = win_job(p)
     return p
 
 
+def close_group(p):
+    """Windows: release the job object of a finished spawn_group process. Closing it ends whatever the process left
+    running, so a head cannot leave helpers behind. Nothing to do on POSIX."""
+    job = getattr(p, "thinktank_job", None)
+    if not job: return False
+    p.thinktank_job = None
+    import ctypes
+    from ctypes import wintypes
+    k = ctypes.WinDLL("kernel32")
+    k.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
+    k.CloseHandle.argtypes = [wintypes.HANDLE]
+    ended = bool(k.TerminateJobObject(job, 1))
+    k.CloseHandle(job)
+    return ended
+
+
 def kill_tree(p):
     """End the process and its descendants, then reap it."""
     if WINDOWS:
-        job = getattr(p, "thinktank_job", None)
-        if job:
-            import ctypes
-            from ctypes import wintypes
-            k = ctypes.WinDLL("kernel32")
-            k.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
-            k.TerminateJobObject(job, 1)
-        else:
+        if p.poll() is None:  # taskkill walks the tree from a live root: it catches a helper started before the job
             try:
                 subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], stdin=subprocess.DEVNULL,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
             except (OSError, subprocess.SubprocessError): pass
-            try: p.kill()
-            except OSError: pass
-    else:
-        try: os.killpg(p.pid, signal.SIGTERM)
-        except (ProcessLookupError, PermissionError): pass
-        time.sleep(.2)
-        try: os.killpg(p.pid, signal.SIGKILL)
-        except (ProcessLookupError, PermissionError): pass
+        close_group(p)
+        try: subprocess.Popen.kill(p)
+        except OSError: pass
+        try: p.wait(timeout=30)
+        except subprocess.TimeoutExpired: pass
+        return
+    try: os.killpg(p.pid, signal.SIGTERM)
+    except (ProcessLookupError, PermissionError): pass
+    time.sleep(.2)
+    try: os.killpg(p.pid, signal.SIGKILL)
+    except (ProcessLookupError, PermissionError): pass
     p.wait()
 
 
@@ -259,7 +280,12 @@ def validate_head(name, h, path):
 
 def check_command_file(path, data):
     if any(isinstance(h, dict) and h.get("channel") == "command" for h in data["heads"].values()):
-        if WINDOWS: return  # no POSIX owner or mode bits: the file sits in the user's profile, guarded by its ACL
+        if WINDOWS:
+            # No POSIX owner or mode bits there. The stand-in: the file must sit inside the user's profile, which
+            # other standard users cannot write; a THINKTANK_HEADS that points anywhere else gets no command heads.
+            home = os.path.normcase(os.path.realpath(os.path.expanduser("~")))
+            if os.path.normcase(os.path.realpath(path)).startswith(home.rstrip("\\/") + os.sep): return
+            raise RegistryError(f"{path}: refusing command heads: on Windows the file must be inside your user profile ({home})")
         st = os.stat(path)
         if st.st_uid != os.getuid() or st.st_mode & 0o022:
             raise RegistryError(f"{path}: refusing command heads: the file must be owned by you and not writable by others")
@@ -493,7 +519,7 @@ def run_in_group(cmd, timeout, **popen_kwargs):
     def kill_group(): kill_tree(p)
     try:
         if pgfile:
-            with open(pgfile, "w") as f: f.write(str(p.pid) + "\n")
+            with open(pgfile, "w", newline="\n") as f: f.write(str(p.pid) + "\n")
         p.communicate(timeout=timeout)
         return p.returncode
     except subprocess.TimeoutExpired:
@@ -501,6 +527,7 @@ def run_in_group(cmd, timeout, **popen_kwargs):
     except BaseException:
         kill_group(); raise
     finally:
+        close_group(p)
         if pgfile:
             try: os.unlink(pgfile)
             except FileNotFoundError: pass
@@ -800,7 +827,7 @@ def run_agy(cmd, timeout, logf, cwd, grace=None, *, stdin=None, result_count=Non
     stopped = None; stopped_at = None
     try:
         if pgfile:
-            with open(pgfile, "w") as f: f.write(str(p.pid) + "\n")
+            with open(pgfile, "w", newline="\n") as f: f.write(str(p.pid) + "\n")
         for t in threads: t.start()
         while len(ended) < 2 or p.poll() is None:
             now = time.monotonic()
@@ -854,6 +881,7 @@ def run_agy(cmd, timeout, logf, cwd, grace=None, *, stdin=None, result_count=Non
     except BaseException:
         kill_group(); raise
     finally:
+        close_group(p)
         if pgfile:
             try: os.unlink(pgfile)
             except FileNotFoundError: pass
@@ -1078,8 +1106,9 @@ def call_command(h, prompt, out, logf, timeout, web=False, effort=None, cwd=None
             "factcheck" if web else "thinktank", "--model", h["model"], "--effort", effort or h.get("effort", "-"), "--out", out]
     with tempfile.TemporaryDirectory(prefix="thinktank-command-") as scratch:
         # newline="\n": the head reads the brief with the line ends it was given, on Windows too
-        with open(os.path.join(scratch, "brief"), "w+", encoding="utf-8", newline="\n") as brief, \
-                tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace") as stdout:
+        utf8 = {"encoding": "utf-8", "errors": "replace"} if WINDOWS else {}  # elsewhere: the locale, as before
+        with open(os.path.join(scratch, "brief"), "w+", newline="\n", **utf8) as brief, \
+                tempfile.TemporaryFile(mode="w+", **utf8) as stdout:
             brief.write(prompt); brief.seek(0)
             try:
                 rc = run_in_group(argv, timeout, stdin=brief, stdout=stdout, stderr=logf, cwd=cwd or scratch, text=True)
@@ -1261,7 +1290,7 @@ def _main(a):
         except OSError as e: print(f"cannot start {a[2]}: {e}", file=sys.stderr); return 127
         try:
             if pidfile:
-                with open(pidfile, "w") as f: f.write(str(os.getpid()) + "\n")
+                with open(pidfile, "w", newline="\n") as f: f.write(str(os.getpid()) + "\n")  # bash reads it: no \r
             try: return p.wait(timeout=int(a[1]))
             except subprocess.TimeoutExpired:
                 kill_tree(p); return 142

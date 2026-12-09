@@ -11,7 +11,7 @@ set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 . "$HERE/python.sh"
 HEADS_PY="$HERE/heads.py"
-[ "${1:-}" = "--available" ] && exec python3 "$HEADS_PY" available
+[ "${1:-}" = "--available" ] && exec "$TT_PYTHON_EXE" "$HEADS_PY" available
 usage(){ echo 'usage: thinktank.sh <run-dir> <brief.md> [--heads SPEC] [--timeout SEC]' >&2; exit 2; }
 [ $# -ge 2 ] || usage
 RUN="$1"; BRIEF="$2"; shift 2
@@ -207,6 +207,9 @@ PYDONE
       echo "agy model not found in the live catalogue: $model" > "$LOG"; reason=missing_model
     elif [ "$ch" = opencode ] && [ "$BRIEF_BYTES" -gt 100000 ]; then
       echo "brief too large for argv: $BRIEF_BYTES bytes" > "$LOG"; reason=too_large
+    elif [ "$ch" = opencode ] && [ -n "$TT_WINDOWS" ] && [ "$BRIEF_BYTES" -gt 30000 ]; then
+      # a Windows command line holds 32,767 characters, and OpenCode takes the brief as an argument
+      echo "brief too large for argv: $BRIEF_BYTES bytes (Windows command line limit)" > "$LOG"; reason=too_large
     else
       case "$ch" in
         codex)
@@ -225,7 +228,7 @@ PYDONE
             agy) budget=$((TIMEOUT + 60)); args+=(--agy-project thinktank) ;;
             local) budget=$((TIMEOUT * 4 + 60)); args+=(--queue-timeout "$((TIMEOUT * 3))") ;;
           esac
-          tokens=$(with_timeout "$budget" python3 "$HEADS_PY" "${args[@]}" 3<&-)
+          tokens=$(with_timeout "$budget" "$TT_PYTHON_EXE" "$HEADS_PY" "${args[@]}" 3<&-)
           rc=$?
           read -r p c r cost <<< "$tokens" ;;
         *) echo "unknown channel '$ch'" > "$LOG" ;;
