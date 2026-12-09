@@ -1,9 +1,13 @@
-# thinktank (Claude Code plugin)
+# ThinkTank: second opinions for Claude Code
+
+One model's single pass misses things, and it cannot see its own blind spots. This plugin gives Claude a panel: the same question goes to several models from different families (GPT, Gemini, more Claude), each answering alone, without seeing the others. Claude then compares the answers: what several heads found independently is probably real, and what only one head found gets checked before it reaches you.
+
+A plain-language introduction with examples and an install prompt you can paste into Claude: [alex-borshch.com/thinktank](https://alex-borshch.com/thinktank/) (also [in Ukrainian](https://alex-borshch.com/uk/thinktank/)).
 
 Two skills:
 
-- `/thinktank:thinktank` fans one self-contained brief to several cheap LLM heads in parallel (codex, Gemini via agy, Opus via the Agent tool), merges findings by agreement, verifies single-head findings and reports tokens. For code reviews, audits, brainstorms, architecture questions and conclusions from data.
-- `/thinktank:factcheck` checks a text claim by claim with web-enabled heads, verifies every cited quote against the live page, and writes a corrected text with sources. Optionally it also writes a dossier for a final review by a stronger model (for example GPT Pro); nothing requires one.
+- `/thinktank:thinktank` fans one self-contained brief to several cheap LLM heads in parallel (GPT via codex, Gemini via agy, Opus via the Agent tool), merges findings by agreement, verifies single-head findings and reports tokens. For code reviews, audits, brainstorms, architecture questions and conclusions from data.
+- `/thinktank:factcheck` checks a text claim by claim with web-enabled heads, fetches every cited page and checks the quotes against it, and writes a corrected text with sources. Optionally it also writes a dossier for a final review by a stronger model (for example GPT Pro); nothing requires one.
 
 ## How it works
 
@@ -51,7 +55,7 @@ flowchart TD
     J -.->|"optional"| K["packet: dossier for a final review by a stronger model<br/>(for example GPT Pro); money tier with codex: rehearsed first"]
 ```
 
-If fewer than two heads return a usable answer, the run is labeled "degraded" and Claude checks every claim itself.
+Two kinds of claim never pass on agreement alone: a money claim needs a quote that matches the page exactly, and a claim that a list is complete (all the fees, every required document) always goes to Claude. If fewer than two heads return a usable answer, the run is labeled "degraded" and Claude checks every claim itself.
 
 ## Install
 
@@ -60,7 +64,7 @@ If fewer than two heads return a usable answer, the run is labeled "degraded" an
 /plugin install thinktank@thinktank
 ```
 
-Then ask for it in plain words ("run a thinktank review of this diff", "fact-check this article") or call `/thinktank:thinktank` and `/thinktank:factcheck` directly.
+Then ask for it in plain words ("run a thinktank review of this diff", "fact-check this article") or call `/thinktank:thinktank` and `/thinktank:factcheck` directly. The slash commands always work; plain words usually do (see below). `/thinktank:thinktank off` stops automatic panels for the rest of the session, `on` brings them back.
 
 ### Updates
 
@@ -81,7 +85,7 @@ Every version is listed on the [Releases page](https://github.com/tony8stark/thi
 
 ### When the panel starts by itself
 
-The skills are meant to fire without being asked: a code review, a design question or a conclusion from data should start a panel, a text with factual claims a fact-check. How reliably that happens depends on the model running your session. `tests/evals/skill_triggers.py` measures it on 15 fixed prompts in headless sessions without your user settings, counting the first tool call. On 2026-12-08, 3 runs per prompt:
+The skills are meant to fire without being asked: a code review, a design question or a conclusion from data should start a panel, a text with factual claims that you are about to publish or hand to a reviewer a fact-check. How reliably that happens depends on the model running your session. `tests/evals/skill_triggers.py` measures it on 15 fixed prompts in headless sessions without your user settings, counting the first tool call. On 2026-12-08, 3 runs per prompt:
 
 | | panel prompts (4) | fact-check prompts (2) | other prompts (9) |
 |---|---|---|---|
@@ -93,28 +97,30 @@ A few fixed prompts in a bare session are not your work, so read the table as a 
 
 ### Reminder hook
 
-The plugin registers a `UserPromptSubmit` hook (`hooks/hooks.json`) that adds one fixed line, about 50 tokens, to every prompt in every project: it reminds Claude when a panel or a fact-check applies and when it does not. It is on by default. To stop it, ask Claude to "turn the thinktank reminder off" (it runs `heads.py reminder off`, which creates the file `~/.config/thinktank/reminder-off`; `on` and `status` work the same way). The panel then starts by itself less often on Opus, as the table shows; `/thinktank:thinktank` always works.
+The plugin registers a `UserPromptSubmit` hook (`hooks/hooks.json`) that adds one fixed line, about 50 tokens, to every prompt in every project: it reminds Claude when a panel or a fact-check applies and when it does not. It is on by default. To stop it, ask Claude to "turn the thinktank reminder off" (it runs `heads.py reminder off`, which creates the file `~/.config/thinktank/reminder-off`; `on` and `status` work the same way). The panel then starts by itself less often on Opus, as the table shows; `/thinktank:thinktank` always works. This switch is permanent and separate from `/thinktank:thinktank off`, which only silences automatic panels for one session.
 
 If you registered the script by hand for a version before 1.7.0, remove that entry from `~/.claude/settings.json`, or you get the line twice.
 
 ## Requirements
 
-Only Claude Code is required. The skills detect what else is installed and size the panel from it:
+The only AI subscription you need is Claude Code. The skills detect what else is installed and size the panel from it:
 
 | installed | panel |
 |-----------|-------|
 | Claude Code only | Opus (and Sonnet) heads via the Agent tool; works, but one model family shares blind spots |
-| + [codex CLI](https://github.com/openai/codex), signed in | codex heads (`gpt-6.2-sol`, low effort) carry the repeats, Opus adds a second family; recommended |
+| + [codex CLI](https://github.com/openai/codex), signed in | codex heads (`gpt-6.2-sol`, low effort) carry the repeats, Opus adds a second family; recommended. `luna` (`gpt-6-luna`) and `astra` (`gpt-6.2-astra`) are also shipped but join only when you name them |
 | + `agy` (Antigravity CLI) | adds a Gemini head: `gemini` (Gemini 4 Neon). When Neon is out of quota or your `agy models` does not list it, that job falls back to `gemini-hydrogen` (Gemini 4 Hydrogen), then `gemini-flash` (Gemini 3.8 Flash, on an older agy that still lists it), and the report names the model that answered |
 | + `OPENROUTER_API_KEY` in the environment | OpenRouter heads (`or-gpt`, `or-gemini`, `or-deepseek`): other model families without installing their CLIs; paid per call |
 | + [OpenCode](https://opencode.ai) CLI, 1.x or 2.x | any model you have set up in OpenCode, once you add a head for it (below) |
-| + a local model server: [Ollama](https://ollama.com), [LM Studio](https://lmstudio.ai) (or LM Studio Bionic), llama.cpp, vLLM, Jan | local heads you add yourself (below): private and free per call, but weaker than hosted models; ThinkTank only, never picked automatically |
+| + a local model server: [Ollama](https://ollama.com), [LM Studio](https://lmstudio.ai) (or LM Studio Bionic), llama.cpp, vLLM, Jan | local heads you add yourself (below): with the server on your own machine, private and free per call, but weaker than hosted models; ThinkTank only, never picked automatically |
 
-Also `python3` and `perl` (preinstalled on macOS and most Linux distributions). For factcheck, optionally `pdftotext` (PDF quotes; `brew install poppler` or `apt install poppler-utils`) and Chrome or Chromium for JS-heavy pages (found automatically; set `THINKTANK_CHROME` to a binary to override). Works on macOS and Linux.
+The scripts need `bash`, `python3` (3.9 or newer) and `perl`, all preinstalled on macOS and most Linux distributions. For factcheck, optionally `pdftotext` (PDF quotes; `brew install poppler` or `apt install poppler-utils`) and Chrome or Chromium for JS-heavy pages (found automatically; set `THINKTANK_CHROME` to a binary to override).
+
+Works on macOS and Linux. Windows (under Git Bash) is in testing in [pull request 2](https://github.com/tony8stark/thinktank/pull/2) and is not in a release yet.
 
 codex heads run with `-c 'notify=[]'`, so the `notify` hook in your `~/.codex/config.toml` does not fire for them. The Codex desktop app points that hook at its Computer Use helper, which sends Apple Events; started from a head, it made macOS ask whether "claude" may control "Codex Computer Use". The plugin never needed that access: if you still see the dialog on an older version, "Don't Allow" is safe.
 
-Detection means a CLI is on `PATH` or a key is in the environment; it does not check that you are signed in. Ask Claude "which thinktank heads are available?", or run `python3 scripts/heads.py list` from a clone of this repo.
+Detection means a CLI is on `PATH`, a key is in the environment, or (for local and command heads) you configured such a head; it does not check that you are signed in or that a local server is running. Ask Claude "which thinktank heads are available?", or run `python3 scripts/heads.py list` from a clone of this repo.
 
 ## Adding or changing heads
 
@@ -159,7 +165,7 @@ The file by hand, with an OpenCode head and a different OpenRouter model:
 
 `channel` is `codex`, `agy`, `opencode`, `openrouter`, `local`, `command` or `agent`; `model` is the id that channel expects (`provider/model`; for OpenCode take it from `opencode models`, for OpenRouter from openrouter.ai/models); `family` is used to keep panels mixed; `web: true` lets factcheck use the head. OpenCode heads run with every tool denied except `websearch` and `webfetch` (factcheck): on OpenCode 1.x through `OPENCODE_PERMISSION`, on 2.x (which ignores that variable) through permission rules in `OPENCODE_CONFIG_CONTENT` on a private `--standalone` server. Other versions are refused rather than run unrestricted.
 
-OpenRouter and local heads take an optional `params` object that is merged into each request: into the request body for OpenRouter and OpenAI-compatible servers (for example `{"provider": {"order": ["deepinfra"]}, "temperature": 0.2}`, or `{"plugins": [{"id": "web", "engine": "native"}]}` to make factcheck use the model's own web search), into `options` for Ollama (for example `{"temperature": 0.2}`). It cannot replace the model, the prompt, streaming, or the context and answer limits that the checks rely on.
+OpenRouter and local heads take an optional `params` object that is merged into each request: into the request body for OpenRouter and OpenAI-compatible servers (for example `{"provider": {"order": ["deepinfra"]}, "temperature": 0.2}`, or `{"plugins": [{"id": "web", "engine": "native"}]}` to make factcheck use the model's own web search), into `options` for Ollama (for example `{"temperature": 0.2}`). It cannot replace the model, the prompt or streaming, nor, on local heads, the context and answer limits that the truncation check relies on.
 
 ### Fallback heads
 
@@ -206,7 +212,7 @@ The runner calls `~/bin/my-head head --protocol 1 --mode thinktank --model opus 
 
 ## What leaves your machine
 
-A brief or a text to check is sent to every head in the panel: to OpenAI through codex, to Google through agy, to Anthropic through the Agent tool, to OpenRouter and the model provider it routes to, to whatever OpenCode is configured with, or to your own command heads. A local head sends it only to the server in its `base_url`. Do not run it on material you may not share with those providers. Runs, including briefs, answers and logs, stay on disk in `~/.local/share/thinktank/runs/` until you delete them. API keys are read from the environment and never written to logs.
+A brief or a text to check is sent to every head in the panel: to OpenAI through codex, to Google through agy, to Anthropic through the Agent tool, to OpenRouter and the model provider it routes to, to whatever OpenCode is configured with, or to your own command heads. A local head sends it only to the server in its `base_url`. FactCheck also sends the text to codex for the independent claim list and, in the money tier, the dossier for its rehearsal; and its checker requests every page the heads cite, from your IP, some through headless Chrome. Do not run it on material you may not share with those providers. Runs, including briefs, answers and logs, stay on disk in `~/.local/share/thinktank/runs/` until you delete them. API keys are read from the environment, and the plugin does not write them to logs; what your own command head prints to stderr goes into its log as is.
 
 To tell you about new versions, the plugin fetches its own `plugin.json` from GitHub at the end of a run, at most once a day. The request carries nothing about you or your runs, though GitHub sees it like any other request from your IP. Set `THINKTANK_NO_UPDATE_CHECK=1` to turn it off; `DISABLE_UPDATES=1` and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` turn it off too. It gives up after 3 seconds and never stops a run.
 
@@ -218,8 +224,11 @@ To tell you about new versions, the plugin fetches its own `plugin.json` from Gi
 - `agents/panel-head.md` the ThinkTank Claude head: Read and Write only
 - `scripts/heads.json` head registry, `scripts/heads.py` registry loader, channel detection, the OpenRouter, OpenCode, local and command channels, and the update check
 - `scripts/thinktank.sh` parallel runner (writes `out/<head>.md` + `.meta.json`; a failed head's meta says why in `failure`), `scripts/ledger.py` (ledger line, `summary.json` for the run, `--stats` over the ledger)
-- `scripts/factcheck.py` (setup, init, extract, prep, run, collect, packet, rehearse, pro, misses; see its docstring). `factcheck.py setup` creates a restricted agy project `factcheck` (read_url + search_web only).
+- `scripts/factcheck.py` (available, setup, init, extract, prep, run, collect, packet, rehearse, pro, misses; see its docstring). `factcheck.py setup` creates a restricted agy project `factcheck` (read_url + search_web only).
 - `hooks/hooks.json`, `hooks/thinktank-check.sh` the reminder line, on until switched off.
+- `.claude-plugin/plugin.json` the plugin manifest (its `version` is what installed copies update on), `.claude-plugin/marketplace.json` makes this repo its own marketplace.
+- `docs/en.html`, `docs/index.html` the landing page in English and Ukrainian, published at the addresses above.
+- `.github/workflows/` tests on Linux and macOS, a release for every new version pushed to `main`, a weekly check that the shipped OpenRouter model ids still exist.
 - `tests/evals/skill_triggers.py` opt-in check of when the skills fire: real headless `claude -p` sessions on a fixed set of prompts (costs tokens, not part of the test suite or CI).
 - `tests/test_skill_lint.py` checks names in the skill texts, this README and AGENTS.md against the scripts: subcommands, flags (per subcommand where the source allows it), shipped heads and their model ids, agents, paths, three size and timeout limits. It does not check that the prose describes the behaviour correctly.
 
