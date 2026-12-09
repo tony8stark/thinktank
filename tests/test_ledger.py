@@ -196,7 +196,7 @@ def test_agent_meta_empty_refused_missing_and_existing(tmp_path):
     answers = {"opus-1": "PANEL: opus answering\n \t", "sonnet-1": "PANEL: sonnet answering\n> Sorry, I can't help.",
                "fable-1": "PANEL: fable answering"}
     for head, text in answers.items():
-        (out / f"{head}.md").write_text(text)
+        (out / f"{head}.md").write_bytes(text.encode())   # bytes: `chars` is the file size, and text mode adds \r on Windows
     existing = '{"head":"opus-2", "channel":"agent", "status":"ok"}'
     (out / "opus-2.meta.json").write_text(existing)
     (out / "opus-2.md").write_text("   ")

@@ -1,6 +1,6 @@
 """heads.py: registry merge, channel detection, the openrouter and opencode channels, and thinktank.sh wiring.
 No network and no real CLIs: openrouter talks to a local HTTP server, opencode and codex are fake scripts on PATH."""
-import json, os, subprocess, sys, threading, http.server, importlib.util
+import json, os, shlex, subprocess, sys, threading, http.server, importlib.util
 import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -104,7 +104,7 @@ def fake_opencode(tmp_path, version):
     """A fake opencode that prints VERSION for --version and otherwise echoes its argv and permission env as JSON."""
     return fake_bin(tmp_path, "opencode", f"""[ "$1" = --version ] && {{ echo "{version}"; exit 0; }}
 for a in "$@"; do [ "$a" = SLEEP ] && sleep 30; done
-exec {sys.executable} -c 'import json,os,sys; print(json.dumps({{"argv": sys.argv[1:], "perm": os.environ.get("OPENCODE_PERMISSION"),
+exec {shlex.quote(sys.executable)} -c 'import json,os,sys; print(json.dumps({{"argv": sys.argv[1:], "perm": os.environ.get("OPENCODE_PERMISSION"),
   "content": os.environ.get("OPENCODE_CONFIG_CONTENT"), "noproject": os.environ.get("OPENCODE_DISABLE_PROJECT_CONFIG")}}))' "$@" """)
 
 

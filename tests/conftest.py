@@ -40,6 +40,7 @@ WINDOWS_SKIPS = {
 
 if WINDOWS:
     GIT_BASH = git_bash()
+    SHIM = os.path.join(os.path.dirname(os.path.abspath(__file__)), "win_shim.py")
     import importlib.util
     _spec = importlib.util.spec_from_file_location(
         "heads_for_conftest", os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "heads.py"))
@@ -69,8 +70,11 @@ if WINDOWS:
         if mode & 0o111 and self.is_file():
             with open(self, "rb") as f: first = f.readline().decode("utf-8", "replace").strip()
             if first.startswith("#!"):
-                interpreter = GIT_BASH if first.endswith(("bash", "sh")) else first[2:].strip()
-                self.with_name(self.name + ".cmd").write_text(f'@"{interpreter}" "%~dp0{self.name}" %*\n')
+                # A bash fake is started through Python: cmd.exe hands %* over as raw text, and Git Bash reads
+                # \"low\" in raw text differently from the C runtime every real CLI uses, so Python re-quotes it.
+                if first.endswith(("bash", "sh")): runner = f'"{sys.executable}" "{SHIM}" "{GIT_BASH}"'
+                else: runner = f'"{first[2:].strip()}"'
+                self.with_name(self.name + ".cmd").write_text(f'@{runner} "%~dp0{self.name}" %*\n')
         return _chmod(self, mode, **kw)
     pathlib.Path.chmod = chmod
 

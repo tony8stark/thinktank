@@ -376,7 +376,7 @@ def failure_class(log_path, channel=None):
     try:
         with open(log_path, "rb") as f:
             if channel is None:
-                header = ANSI_STYLE.sub("", f.read(4000).decode("utf-8", errors="replace"))
+                header = ANSI_STYLE.sub("", f.read(4000).decode("utf-8", errors="replace")).replace("\r\n", "\n")
                 if header.startswith(OPENCODE_LOG_HEADER + "\n"):
                     channel = "opencode"
                 elif re.search(r"^OpenAI Codex v", header, re.M):
@@ -394,7 +394,7 @@ def failure_class(log_path, channel=None):
         _, _, rest = raw.partition(b"\n")
         if rest:
             raw = rest
-    tail = raw.decode("utf-8", errors="replace")
+    tail = raw.decode("utf-8", errors="replace").replace("\r\n", "\n")  # logs written on Windows end lines with \r\n
     if legacy:
         diagnostics = tail
         quota_pattern = rf"{LEGACY_QUOTA_REASON}|(?:http|status|code|error)\D{{0,20}}429\b"
@@ -471,7 +471,9 @@ def ensure_agy_project(name, grants, folder):
         if not matches:
             pid = str(uuid.uuid4())
             matches = [(os.path.join(projects, pid + ".json"), {"id": pid, "name": name})]
-        resources = {"resources": [{"folderUri": "file://" + folder}]}
+        # Windows: file:///C:/Users/... (how agy itself writes it there has not been checked on a real machine)
+        folder_uri = "file:///" + folder.replace("\\", "/") if WINDOWS else "file://" + folder
+        resources = {"resources": [{"folderUri": folder_uri}]}
         permissions = {"permissionGrants": {"allow": list(grants)}}
         for path, d in matches:
             if d.get("projectResources") == resources and d.get("permissionGrants") == permissions: continue
