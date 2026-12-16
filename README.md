@@ -57,6 +57,15 @@ flowchart TD
 
 Two kinds of claim never pass on agreement alone: a money claim needs a quote that matches the page exactly, and a claim that a list is complete (all the fees, every required document) always goes to Claude. If fewer than two heads return a usable answer, the run is labeled "degraded" and Claude checks every claim itself.
 
+## Reading a run from another program
+
+Every run has a directory under `~/.local/share/thinktank/runs/`. Two files in it are meant for programs, not people:
+
+- `summary.json`: which heads ran, their model, family and status, `ok`, `error`, `families_ok`, `single_family`, `below_minimum`, and `source` when the run is pinned to a commit.
+- `report.json` (`schema: 1`), written when the run has findings to act on: `source` (repository name, commit, branch, `dirty`), `panel` (the same facts as the summary), `counts`, and `findings`. Each finding has `id`, `title`, `agreement` (`agreed`: 3 or more heads, `likely`: 2, `single`: 1), `heads`, `verdict` (`confirmed`, `refuted`, `unverifiable`, `needs-source` or null; always set on a single-head finding), `where` (a list of `path:line` in the pinned commit), and the optional `evidence`, `why`, `fix`, `severity`, `confidence`. Refuted findings stay in the list with their verdict.
+
+A tool that turns findings into tickets should read `report.json`, check `panel.single_family` and `panel.below_minimum` before trusting agreement, and take `where` as lines of `source.commit`, not of the current branch. `report.md` is for reading.
+
 ## Install
 
 ```
@@ -223,7 +232,7 @@ To tell you about new versions, the plugin fetches its own `plugin.json` from Gi
 - `agents/web-checker.md` the FactCheck Opus head: WebSearch, WebFetch, Read and Write only
 - `agents/panel-head.md` the ThinkTank Claude head: Read and Write only
 - `scripts/heads.json` head registry, `scripts/heads.py` registry loader, channel detection, the OpenRouter, OpenCode, local and command channels, and the update check
-- `scripts/thinktank.sh` parallel runner (writes `out/<head>.md` + `.meta.json`; a failed head's meta says why in `failure`), `scripts/ledger.py` (ledger line, `summary.json` for the run, `--stats` over the ledger)
+- `scripts/thinktank.sh` parallel runner (writes `out/<head>.md` + `.meta.json`; a failed head's meta says why in `failure`), `scripts/ledger.py` (ledger line, `summary.json` for the run, `report.json` when the run has a `findings.json`, `--stats` over the ledger), `scripts/revision.py` (pins a run to a git commit: `source.json`, and the reviewed files with line numbers for the brief)
 - `scripts/factcheck.py` (available, setup, init, extract, prep, run, collect, packet, rehearse, pro, misses; see its docstring). `factcheck.py setup` creates a restricted agy project `factcheck` (read_url + search_web only).
 - `hooks/hooks.json`, `hooks/thinktank-check.sh` the reminder line, on until switched off.
 - `.claude-plugin/plugin.json` the plugin manifest (its `version` is what installed copies update on), `.claude-plugin/marketplace.json` makes this repo its own marketplace.

@@ -7,12 +7,13 @@ Answer directly from your own reasoning and from the text below. Do NOT use any 
 1. <numbered, concrete, answerable from the material>
 
 # Material
-<diff / code / tables. For every table: how it was produced (script, query, filter, date range).>
+<diff / code / tables. For every table: how it was produced (script, query, filter, date range). For code from a git repository: the output of revision.py (the Revision line and the numbered files).>
 
 # Output contract
 Return ONLY a list of findings in this shape, most severe first, and after it the `not_assessed` block described at the end if it applies. Nothing else:
 
 - title: <one line>
+  where: <path:line from the numbered material above, one or more; omit when the material has no line numbers or the finding has no place in the code>
   evidence: <quote or number from the material above; "none" if you have none>
   confidence: high | medium | low
   falsified_by: <what observation would prove this finding wrong>

@@ -70,6 +70,7 @@ Copy `$TT/skills/thinktank/brief-template.md` to `$RUN/brief.md` and fill it. Ru
 - The brief is the only thing heads see. No file paths, no "see the repo".
 - Put large material into the brief with the shell, never by retyping it: it arrives verbatim and does not pass through your context. The output contract must stay the last section, so assemble the brief from three parts: write the part above the material (instruction line, Task, Questions, the `# Material` heading with how each piece was produced) to `$RUN/head.md` and the `# Output contract` section to `$RUN/contract.md`, then `{ cat "$RUN/head.md"; git diff ...; cat "$RUN/contract.md"; } > "$RUN/brief.md"`. Check the size (`wc -c`) and the last lines (`tail -n 5`).
 - Keep the `not_assessed` block of the template: it is how a head says what it could not judge instead of guessing.
+- **Code from a git repository is pinned to a commit.** Run `python3 "$TT/scripts/revision.py" "$RUN" <repo-dir> --cat <path> <path>...` and put its output into the Material section (redirect it into the file; do not retype it). It writes `$RUN/source.json` (repository name, commit, branch, whether the working tree is dirty) and prints a `Revision:` line plus each named file as it is in that commit, with line numbers. Heads cannot see the repository: a head given code without line numbers invents them, and a finding then points at a line that exists in no version. Without `--cat` it prints only the `Revision:` line (for a diff you paste yourself: say in the brief which commits the diff is between). If it reports uncommitted files, the heads review the commit, not the working tree: commit first when the uncommitted state is what should be reviewed. Not a git repository: skip this step.
 
 ## 4. Run everything in one message
 
@@ -107,6 +108,20 @@ What each line of the report needs before you write it:
 | "N heads ran" and the model names | `out/*.meta.json` for runner heads and the answer files of the Agent heads (their meta is written in step 6), never the spec you launched |
 | "nothing else found" | never written: heads were told to stay silent on what is fine, so silence is not evidence |
 
+**Also write `$RUN/findings.json`** when the report has findings another program or a later session will act on (an audit, a code review that becomes tickets); for a brainstorm it is optional. It is the same findings as the report, one object each:
+
+```json
+{"findings": [
+  {"id": "A-1", "title": "one line", "agreement": "agreed", "heads": ["sol-1", "sol-2", "opus-1"],
+   "where": ["src/auth.js:9-14"], "evidence": "quote", "why": "what breaks", "fix": "what to change",
+   "severity": "P1", "verdict": null},
+  {"id": "A-2", "title": "one line", "agreement": "single", "heads": ["gemini-1"], "verdict": "refuted",
+   "evidence": "the observation that contradicts it"}
+]}
+```
+
+`id`, `title`, `agreement` (`agreed`, `likely`, `single`) and `heads` (job ids that raised it, by meaning) are required; `where` is a list of `path:line` in the pinned revision; `evidence`, `why`, `fix`, `severity` and `confidence` are optional strings. `verdict` is `confirmed`, `refuted`, `unverifiable` or `needs-source`: required on a single-head finding, optional on the others. Keep refuted findings in the file with their verdict: whoever reads it learns what was checked and dropped. Before you write a `where`, open that line in the pinned commit yourself; a place you could not find is no `where`.
+
 Ignore any "everything else checked out" line from a head: it is not a finding and it is usually wrong. Also: anything a head marked `needs_source: yes` is verified by you from an actual source (page opened, doc fetched) or labeled unverified in the report. Strip `PANEL:` lines from quotes. Describe the run from `out/*.meta.json` (which heads actually ran and succeeded), never from intent. When a meta has `answered_by`, a fallback head answered: name its `model` and say what it replaced and why. When a meta has `resolved_model`, name that model: an alias such as `~z-ai/glm-latest` does not say which model answered. Do not rank heads from one run.
 
 ## 6. Ledger and delivery
@@ -116,7 +131,9 @@ python3 "$TT/scripts/ledger.py" "$RUN" --topic "<topic>" --agent-tokens opus-1=<
 ```
 Add `--hits sol-1=7,sol-2=5,opus-1=6` (how many findings of the report each head raised, from your head x finding table) and `--solo-confirmed opus-1=1` (single-head findings of that head you confirmed): the ledger then shows over time what each head contributes.
 
-It writes meta for the Agent heads (pass the `subagent_tokens` figure each Agent result prints), appends one line to `~/.claude/thinktank/ledger.jsonl` (under `$CLAUDE_CONFIG_DIR` when that is set), writes `$RUN/summary.json` (every head with model, family, status and failure; `ok`, `error`, `families_ok`, `below_minimum`, `single_family`: the file an unattended run reads instead of the report), and prints the cost line. Put that line at the end of the report. A second line `Degraded panel: <n> live heads (minimum 3)` means what it says: label the report "degraded panel".
+With a `$RUN/findings.json` leave out `--agreed`, `--likely`, `--single`, `--single-confirmed`, `--hits` and `--solo-confirmed`: the ledger counts them from the file (a refuted finding is no hit). It checks the file first: every head named must have answered in this run, `agreed` needs 3 heads, `likely` 2, a single-head finding needs a verdict. On an error it prints each one, records nothing and exits 2: fix the file and run the same command again. Then it also writes `$RUN/report.json` (`schema: 1`): `source` (the pinned revision, or null), `panel` (`ok`, `error`, `families_ok`, `single_family`, `below_minimum`, every head), `counts` and the findings. That file, not `report.md`, is what a program should read.
+
+It writes meta for the Agent heads (pass the `subagent_tokens` figure each Agent result prints), appends one line to `~/.claude/thinktank/ledger.jsonl` (under `$CLAUDE_CONFIG_DIR` when that is set), writes `$RUN/summary.json` (every head with model, family, status and failure; `ok`, `error`, `families_ok`, `below_minimum`, `single_family`, and `source` when the run is pinned to a revision: the file an unattended run reads instead of the report), and prints the cost line. Put that line at the end of the report. A second line `Degraded panel: <n> live heads (minimum 3)` means what it says: label the report "degraded panel".
 
 `python3 "$TT/scripts/ledger.py" --stats` (`--since YYYY-MM-DD`, `--last N`) prints per-head totals over the ledger: runs, ok rate, mean hits, confirmed solo findings. Use it when the user asks which heads earn their place; never judge a head from one run.
 

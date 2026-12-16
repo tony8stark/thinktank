@@ -246,3 +246,111 @@ def test_stats_malformed_lines_and_timestamps(tmp_path):
     assert "bad-date" not in result.stdout and "bad-time" not in result.stdout
     assert "Totals: runs=1 below_minimum=0 of 1 runs that record it" in result.stdout
     assert "skipped 7 unreadable lines" in result.stdout
+
+
+def findings_run(tmp_path, findings, source=None):
+    run = tmp_path / "run"
+    out = run / "out"
+    out.mkdir(parents=True)
+    for head, channel, model in (("sol-1", "codex", "gpt-6.2-sol"), ("sol-2", "codex", "gpt-6.2-sol"),
+                                 ("gemini-1", "agy", "gemini-4-neon-high")):
+        (out / f"{head}.meta.json").write_text(json.dumps(
+            dict(head=head, channel=channel, model=model, status="ok", latency_s=5)))
+    (out / "bad-1.meta.json").write_text(json.dumps(
+        dict(head="bad-1", channel="codex", model="x", status="error", failure="timeout", latency_s=5)))
+    (out / "opus-1.md").write_text("answer")
+    (run / "findings.json").write_text(findings if isinstance(findings, str) else json.dumps(findings))
+    if source is not None:
+        (run / "source.json").write_text(json.dumps(source))
+    return run
+
+
+GOOD_FINDINGS = {"findings": [
+    {"id": "A-1", "title": "open redirect", "agreement": "agreed", "heads": ["sol-1", "sol-2", "opus-1"],
+     "where": ["src/auth.js:9-14"], "why": "phishing", "fix": "parse the URL", "severity": "P1"},
+    {"id": "A-2", "title": "no csrf token", "agreement": "likely", "heads": ["sol-1", "gemini-1"]},
+    {"id": "A-3", "title": "logout keeps the session", "agreement": "single", "heads": ["opus-1"],
+     "verdict": "confirmed"},
+    {"id": "A-4", "title": "xss through slug", "agreement": "single", "heads": ["gemini-1"],
+     "verdict": "refuted", "evidence": "slugify keeps a-z, 0-9 and the dash"},
+]}
+
+
+def test_findings_file_gives_report_and_counts(tmp_path):
+    source = {"repo": "proj", "commit": "a" * 40, "branch": "main", "dirty": False, "dirty_files": 0}
+    run = findings_run(tmp_path, GOOD_FINDINGS, source)
+    result = ledger_cli(tmp_path, run, "--topic", "audit", "--agent-tokens", "opus-1=10")
+    assert result.returncode == 0, result.stderr
+    line = json.loads((tmp_path / "ledger.jsonl").read_text())
+    assert [line[k] for k in ("agreed", "likely", "single", "single_confirmed")] == [1, 1, 2, 1]
+    assert {h: v["hits"] for h, v in line["by_head"].items()} == {
+        "bad-1": None, "gemini-1": 1, "opus-1": 2, "sol-1": 2, "sol-2": 1}
+    assert line["by_head"]["opus-1"]["solo_confirmed"] == 1 and line["by_head"]["gemini-1"]["solo_confirmed"] == 0
+    summary = json.loads((run / "summary.json").read_text())
+    assert summary["source"] == source
+    report = json.loads((run / "report.json").read_text())
+    assert report["schema"] == 1 and report["topic"] == "audit" and report["source"] == source
+    assert report["panel"]["ok"] == 4 and report["panel"]["error"] == 1
+    assert report["panel"]["families_ok"] == ["anthropic", "google", "openai"]
+    assert report["panel"]["single_family"] is False and report["panel"]["below_minimum"] is False
+    assert [h["head"] for h in report["panel"]["heads"]] == ["bad-1", "gemini-1", "opus-1", "sol-1", "sol-2"]
+    assert report["counts"] == dict(agreed=1, likely=1, single=2, single_confirmed=1, refuted=1)
+    assert report["findings"][0] == dict(
+        id="A-1", title="open redirect", agreement="agreed", heads=["sol-1", "sol-2", "opus-1"], verdict=None,
+        where=["src/auth.js:9-14"], evidence=None, why="phishing", fix="parse the URL", severity="P1",
+        confidence=None)
+    assert report["findings"][3]["verdict"] == "refuted"
+
+
+def test_explicit_counts_win_over_findings_file(tmp_path):
+    run = findings_run(tmp_path, GOOD_FINDINGS)
+    result = ledger_cli(tmp_path, run, "--agreed", "9", "--hits", "sol-1=5")
+    assert result.returncode == 0, result.stderr
+    line = json.loads((tmp_path / "ledger.jsonl").read_text())
+    assert line["agreed"] == 9 and line["likely"] == 1
+    assert line["by_head"]["sol-1"]["hits"] == 5 and line["by_head"]["sol-2"]["hits"] is None
+    assert json.loads((run / "report.json").read_text())["source"] is None
+
+
+def test_invalid_findings_file_stops_before_any_record(tmp_path):
+    bad = {"findings": [
+        {"id": "A-1", "title": "t", "agreement": "agreed", "heads": ["sol-1", "sol-2"]},
+        {"id": "A-1", "title": "", "agreement": "sure", "heads": []},
+        {"id": "A-3", "title": "t", "agreement": "single", "heads": ["opus-1"]},
+        {"id": "A-4", "title": "t", "agreement": "likely", "heads": ["bad-1", "ghost-1", "sol-1", "sol-1"]},
+        {"id": "A-5", "title": "t", "agreement": "single", "heads": ["sol-1"], "verdict": "maybe", "where": "a.py:1"},
+    ]}
+    run = findings_run(tmp_path, bad)
+    result = ledger_cli(tmp_path, run)
+    assert result.returncode == 2
+    assert result.stderr.splitlines() == [
+        "findings.json: A-1: agreed needs at least 3 heads, has 2",
+        "findings.json: finding 2: duplicate id 'A-1'",
+        "findings.json: finding 2: title must be a non-empty string",
+        "findings.json: finding 2: agreement must be agreed, likely or single",
+        "findings.json: finding 2: heads must be a non-empty list of head names",
+        "findings.json: A-3: a single-head finding needs a verdict: confirmed, refuted, unverifiable or needs-source",
+        "findings.json: A-4: head 'bad-1' did not answer in this run",
+        "findings.json: A-4: head 'ghost-1' is not in this run",
+        "findings.json: A-4: head 'sol-1' is listed twice",
+        "findings.json: A-5: verdict must be confirmed, refuted, unverifiable or needs-source",
+        "findings.json: A-5: where must be a list of strings",
+        "nothing was recorded: fix findings.json and run the command again",
+    ]
+    assert not (tmp_path / "ledger.jsonl").exists()
+    assert not (run / "summary.json").exists() and not (run / "report.json").exists()
+
+
+def test_unreadable_findings_file(tmp_path):
+    for text, message in (("{", "findings.json: not valid JSON"), ("[]", 'findings.json: expected {"findings": [...]}')):
+        run = findings_run(tmp_path / str(len(text)), text)
+        result = ledger_cli(tmp_path, run)
+        assert result.returncode == 2 and result.stderr.splitlines()[0].startswith(message), result.stderr
+
+
+def test_no_findings_file_keeps_old_outputs(tmp_path):
+    run = findings_run(tmp_path, GOOD_FINDINGS)
+    (run / "findings.json").unlink()
+    result = ledger_cli(tmp_path, run, "--agreed", "2")
+    assert result.returncode == 0, result.stderr
+    assert not (run / "report.json").exists() and "source" not in json.loads((run / "summary.json").read_text())

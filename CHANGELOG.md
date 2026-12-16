@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.11.0 (2026-12-16)
+
+- A run can be pinned to a git commit. `revision.py <run-dir> <repo-dir> --cat <paths>` writes `source.json` into the run directory (repository name, commit, branch, whether the working tree is dirty) and prints, for the brief, a `Revision:` line and each named file as it is in that commit, with line numbers. Reason: in an audit run by another tool, 16 of 52 findings pointed at line numbers that matched no version of the code. Heads cannot see the repository, and code pasted without line numbers leaves them to guess. The output contract of the brief template has a `where` field for `path:line`.
+- A machine-readable report. When the orchestrator writes `findings.json` into the run directory (id, title, agreement, the heads that raised it, where, verdict), `ledger.py` checks it before recording anything: a head that did not answer in this run, `agreed` with fewer than 3 heads or a single-head finding without a verdict stops the command with exit 2 and nothing recorded. A valid file gives `report.json` (`schema: 1`): the pinned revision, the panel (live heads, families, `single_family`, `below_minimum`) and the findings, refuted ones included. The finding counts and per-head hits come from the file, so `--agreed`, `--likely`, `--single`, `--single-confirmed`, `--hits` and `--solo-confirmed` are no longer typed by hand for such a run; a flag that is given still wins. Without `findings.json` nothing changes.
+- `summary.json` carries `source` when the run is pinned.
+
 ## 1.10.0 (2026-12-08)
 
 - Updating by reply works for people who have only the desktop app. When `claude` is not on PATH, the skill now runs the two update commands through `"$CLAUDE_CODE_EXECPATH"`, which the app sets to its own copy of Claude Code. Checked in a desktop session: both commands ran through that path.

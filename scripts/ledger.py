@@ -8,7 +8,11 @@ Usage:
   ledger.py --stats [--since YYYY-MM-DD] [--last N]
 
 Recording fills in Agent-tool meta, appends one JSON line, writes
-run-dir/summary.json, and prints the cost line and any degraded-panel notice. Ledger path:
+run-dir/summary.json, and prints the cost line and any degraded-panel notice.
+When run-dir/findings.json exists it is checked first (an invalid file stops
+the command before anything is recorded), the finding counts and per-head hits
+come from it unless given as flags, and run-dir/report.json is written: the
+panel, the revision from run-dir/source.json and the findings. Ledger path:
 THINKTANK_LEDGER, else $CLAUDE_CONFIG_DIR/thinktank/ledger.jsonl, else
 ~/.claude/thinktank/ledger.jsonl.
 """
@@ -27,6 +31,12 @@ import heads as head_registry
 FINDING_COUNTS = ("agreed", "likely", "single", "single_confirmed")
 TOKEN_FIELDS = ("prompt_tok", "completion_tok", "reasoning_tok", "cost_usd", "total_tok")
 AGENT_FAMILIES = dict.fromkeys(("opus", "sonnet", "fable"), "anthropic")
+REPORT_SCHEMA = 1
+AGREEMENT_MINIMUM = {"agreed": 3, "likely": 2, "single": 1}
+VERDICTS = ("confirmed", "refuted", "unverifiable", "needs-source")
+VERDICT_LIST = "confirmed, refuted, unverifiable or needs-source"
+FINDING_TEXT = ("evidence", "why", "fix", "severity", "confidence")
+SOURCE_KEYS = ("repo", "commit", "branch", "dirty", "dirty_files")
 
 
 def ledger_path():
@@ -106,17 +116,106 @@ def tokens_by_channel(heads):
     return totals
 
 
-def write_summary(run, summary):
+def write_json(run, name, data):
     temp = None
     try:
-        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", prefix=".summary.", dir=run, delete=False) as f:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", prefix=f".{name}.", dir=run, delete=False) as f:
             temp = Path(f.name)
-            json.dump(summary, f, ensure_ascii=False, indent=2)
+            json.dump(data, f, ensure_ascii=False, indent=2)
             f.write("\n")
-        os.replace(temp, run / "summary.json")
+        os.replace(temp, run / name)
     finally:
         if temp is not None:
             temp.unlink(missing_ok=True)
+
+
+def load_source(run):
+    """The revision revision.py recorded for this run, or None."""
+    try:
+        data = json.loads((run / "source.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or not isinstance(data.get("commit"), str):
+        return None
+    return {key: data.get(key) for key in SOURCE_KEYS}
+
+
+def load_findings(run, heads):
+    """(findings, errors) from run/findings.json; (None, []) when there is no file."""
+    try:
+        raw = (run / "findings.json").read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None, []
+    except (OSError, UnicodeError) as e:
+        return None, [f"cannot read the file: {e}"]
+    try:
+        data = json.loads(raw)
+    except ValueError as e:
+        return None, [f"not valid JSON: {e}"]
+    if not isinstance(data, dict) or not isinstance(data.get("findings"), list):
+        return None, ['expected {"findings": [...]}']
+    status = {h["head"]: h["status"] for h in heads}
+    findings, errors, seen = [], [], set()
+    for number, item in enumerate(data["findings"], 1):
+        if not isinstance(item, dict):
+            errors.append(f"finding {number}: must be an object")
+            continue
+        ident = item.get("id")
+        valid_id = isinstance(ident, str) and bool(ident.strip())
+        label = ident if valid_id and ident not in seen else f"finding {number}"
+        problems = []
+        if not valid_id:
+            problems.append("id must be a non-empty string")
+        elif ident in seen:
+            problems.append(f"duplicate id {ident!r}")
+        seen.add(ident if valid_id else None)
+        if not isinstance(item.get("title"), str) or not item["title"].strip():
+            problems.append("title must be a non-empty string")
+        agreement = item.get("agreement")
+        if agreement not in AGREEMENT_MINIMUM:
+            problems.append("agreement must be agreed, likely or single")
+        named = item.get("heads")
+        if not isinstance(named, list) or not named or not all(isinstance(h, str) and h for h in named):
+            problems.append("heads must be a non-empty list of head names")
+            named = None
+        elif agreement in AGREEMENT_MINIMUM and len(set(named)) < AGREEMENT_MINIMUM[agreement]:
+            problems.append(f"{agreement} needs at least {AGREEMENT_MINIMUM[agreement]} heads, has {len(set(named))}")
+        verdict = item.get("verdict")
+        if verdict is None and agreement == "single":
+            problems.append(f"a single-head finding needs a verdict: {VERDICT_LIST}")
+        elif verdict is not None and verdict not in VERDICTS:
+            problems.append(f"verdict must be {VERDICT_LIST}")
+        for head in dict.fromkeys(named or ()):
+            if head not in status:
+                problems.append(f"head {head!r} is not in this run")
+            elif status[head] != "ok":
+                problems.append(f"head {head!r} did not answer in this run")
+            if named.count(head) > 1:
+                problems.append(f"head {head!r} is listed twice")
+        where = item.get("where")
+        if where is not None and (not isinstance(where, list) or not all(isinstance(w, str) and w for w in where)):
+            problems.append("where must be a list of strings")
+        for key in FINDING_TEXT:
+            if item.get(key) is not None and not isinstance(item[key], str):
+                problems.append(f"{key} must be a string")
+        errors += [f"{label}: {problem}" for problem in problems]
+        if not problems:
+            findings.append({"id": ident, "title": item["title"], "agreement": agreement, "heads": named,
+                             "verdict": verdict, "where": where or [],
+                             **{key: item.get(key) for key in FINDING_TEXT}})
+    return (None, errors) if errors else (findings, [])
+
+
+def finding_counts(findings):
+    counts = {key: sum(f["agreement"] == key for f in findings) for key in AGREEMENT_MINIMUM}
+    counts["single_confirmed"] = sum(f["agreement"] == "single" and f["verdict"] == "confirmed" for f in findings)
+    counts["refuted"] = sum(f["verdict"] == "refuted" for f in findings)
+    hits, solo = {}, {}
+    for f in findings:
+        for head in f["heads"]:
+            hits[head] = hits.get(head, 0) + (f["verdict"] != "refuted")
+            solo[head] = solo.get(head, 0) + (f["agreement"] == "single" and f["verdict"] == "confirmed")
+    return counts, hits, solo
 
 
 def print_cost(tokens):
@@ -143,6 +242,25 @@ def record(args):
             if job not in jobs:
                 print(f"warning: skipping {flag} for unknown head {job!r}", file=sys.stderr)
 
+    findings, errors = load_findings(run, heads)
+    if errors:
+        for error in errors:
+            print(f"findings.json: {error}", file=sys.stderr)
+        print("nothing was recorded: fix findings.json and run the command again", file=sys.stderr)
+        return 2
+    derived = {}
+    if findings is not None:
+        derived, hits, solo = finding_counts(findings)
+        # A flag the caller gave wins as a whole; the file fills in only what was not given.
+        if args.hits is None:
+            counts["--hits"] = hits
+        if args.solo_confirmed is None:
+            counts["--solo-confirmed"] = solo
+    for key in FINDING_COUNTS:
+        if getattr(args, key) is None:
+            setattr(args, key, derived.get(key, 0))
+    source = load_source(run)
+
     families = registry_families()
     summary_heads = []
     for h in heads:
@@ -167,16 +285,26 @@ def record(args):
     tokens = tokens_by_channel(heads)
     single_family = None if None in ok_families else len(families_ok) == 1
     summary = dict(common, heads=summary_heads, below_minimum=below_minimum, single_family=single_family)
+    if source is not None:
+        summary["source"] = source
     line = dict(common, heads=[h["head"] for h in heads], tokens=tokens)
     path = ledger_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as f:
         f.write(json.dumps(line, ensure_ascii=False) + "\n")
     run.mkdir(parents=True, exist_ok=True)
-    write_summary(run, summary)
+    write_json(run, "summary.json", summary)
+    if findings is not None:
+        write_json(run, "report.json", {
+            "schema": REPORT_SCHEMA, "ts": common["ts"], "topic": args.topic, "source": source,
+            "panel": {"ok": ok, "error": len(heads) - ok, "families_ok": families_ok, "single_family": single_family,
+                      "below_minimum": below_minimum, "heads": summary_heads},
+            "counts": {key: derived[key] for key in (*FINDING_COUNTS, "refuted")},
+            "findings": findings})
     print_cost(tokens)
     if below_minimum:
         print(f"Degraded panel: {ok} live heads (minimum 3)")
+    return 0
 
 
 def read_ledger(path, since, last):
@@ -278,7 +406,7 @@ def main(argv=None):
     parser.add_argument("run_dir", nargs="?")
     parser.add_argument("--topic", nargs="?", default="", const="")
     for key in FINDING_COUNTS:
-        parser.add_argument("--" + key.replace("_", "-"), nargs="?", default=0, const=0)
+        parser.add_argument("--" + key.replace("_", "-"), nargs="?", const=0)
     for flag in ("--agent-tokens", "--hits", "--solo-confirmed"):
         parser.add_argument(flag, nargs="?" if flag == "--agent-tokens" else None, metavar="HEAD=N[,HEAD=N]")
     parser.add_argument("--stats", action="store_true")
@@ -326,13 +454,15 @@ def main(argv=None):
             print(f"warning: ignoring unrecognized arguments: {' '.join(ignored + extras)}", file=sys.stderr)
         for key in FINDING_COUNTS:
             value = getattr(args, key)
+            if value is None:
+                continue
             try:
                 count = int(value)
             except ValueError:
                 print(f"warning: invalid --{key.replace('_', '-')} value {value!r}; using 0", file=sys.stderr)
                 count = 0
             setattr(args, key, count)
-        record(args)
+        return record(args)
     return 0
 
 
