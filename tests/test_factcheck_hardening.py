@@ -695,7 +695,8 @@ def test_codex_extract_runs_without_the_users_notify_hook(fc, tmp_path):
 
 def test_agy_quota_then_web_fallback(fc, tmp_path):
     run, hs = run_dir(tmp_path, fc, 'gemini:1')
-    fc.REGISTRY['gemini-hydrogen'] = dict(fc.REGISTRY['gemini-hydrogen'], web=False)
+    for name in ('gemini-helium', 'gemini-hydrogen'):
+        fc.REGISTRY[name] = dict(fc.REGISTRY[name], web=False)
     fake(tmp_path, 'agy', """
 import json, sys
 if sys.argv[1:] == ['--help']:

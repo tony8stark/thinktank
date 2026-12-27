@@ -439,7 +439,7 @@ import json, os, re, sys, time
 from pathlib import Path
 
 a = sys.argv[1:]
-models = ('gemini-4-neon-high', 'gemini-4-hydrogen-high', 'gemini-3.8-flash-high')
+models = ('gemini-4-neon-high', 'gemini-helium-high', 'gemini-4-hydrogen-high', 'gemini-3.8-flash-high')
 if a == ['models']:
     print(os.getenv('CATALOGUE', '\n'.join(models)), flush=True)
     if os.getenv('CATALOGUE_HANG'):
@@ -542,7 +542,7 @@ def test_agy_stream_result_handling(tmp_path, env, mode):
 
 
 @pytest.mark.parametrize('mode,count,want,reason', [('quota', 2, 0, 'quota'), ('other', 1, 1, None),
-    ('quota-all', 3, 1, 'quota'), ('missing-model', 2, 0, 'missing_model')])
+    ('quota-all', 4, 1, 'quota'), ('missing-model', 2, 0, 'missing_model')])
 def test_runner_fallback(tmp_path, env, mode, count, want, reason):
     scratch = stream_agy(tmp_path, env)
     env['MODE'] = mode
@@ -556,7 +556,7 @@ def test_runner_fallback(tmp_path, env, mode, count, want, reason):
     if count == 1:
         assert 'requested_head' not in data and not attempt.exists()
     else:
-        name = 'gemini-hydrogen' if count == 2 else 'gemini-flash'
+        name = 'gemini-helium' if count == 2 else 'gemini-flash'
         assert data['requested_head'] == 'gemini' and data['requested_model'] == calls[0]
         assert data['fallback_reason'] == reason and data['attempts'] == count
         assert ('Individual quota reached.' if reason == 'quota' else 'Invalid model selection') in attempt.read_text()
@@ -580,12 +580,12 @@ def test_runner_fallback_catalogue(tmp_path, env, offered, want):
     assert result.returncode == want, result.stdout + result.stderr
     if want == 3:
         assert not (tmp_path / 'run').exists()
-        assert all(v in result.stderr for v in ('gemini', 'gemini-4-neon-high', 'gemini-4-hydrogen-high', 'gemini-3.8-flash-high', offered))
+        assert all(v in result.stderr for v in ('gemini', 'gemini-4-neon-high', 'gemini-helium-high', 'gemini-4-hydrogen-high', 'gemini-3.8-flash-high', offered))
     else:
         assert sum(line.startswith('NOTE:') for line in result.stderr.splitlines()) == 1
         assert (scratch / 'calls').read_text().splitlines() == [offered]
         data = meta(tmp_path, 'gemini')
-        assert data['fallback_reason'] == 'missing_model' and data['attempts'] == 3
+        assert data['fallback_reason'] == 'missing_model' and data['attempts'] == 4
 
 
 @pytest.mark.parametrize('channel,value', [('agy', ['bad']), ('agy', ['sol', 'sol']),
@@ -601,7 +601,7 @@ def test_invalid_fallback_registry(tmp_path, env, channel, value):
 def test_fallback_registry_round_trip(tmp_path, env):
     m = load(env)
     defaults = m.registry()
-    assert defaults['gemini']['fallback'] == ['gemini-hydrogen', 'gemini-flash']
+    assert defaults['gemini']['fallback'] == ['gemini-helium', 'gemini-hydrogen', 'gemini-flash']
     for h in defaults.values():
         assert all(defaults[t]['channel'] == h['channel'] for t in h.get('fallback', []))
     assert cli(env, 'set', 'gemini', '{"fallback": ["gemini-flash"]}').returncode == 0
@@ -795,7 +795,7 @@ exec ''' + shlex.quote(sys.executable) + ' "$@"')
     env['PATH'] = wrapper + os.pathsep + env['PATH']
     result = run(tmp_path, env, 'gemini')
     assert result.returncode == 1, result.stdout + result.stderr
-    assert records.read_text().splitlines() == ["--channel agy"] * (3 if with_fallback else 1)
+    assert records.read_text().splitlines() == ["--channel agy"] * (4 if with_fallback else 1)
     assert meta(tmp_path, 'gemini')['failure'] == 'quota'
     if not with_fallback:
         logs = tmp_path / 'run/log'

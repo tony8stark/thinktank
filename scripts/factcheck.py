@@ -19,7 +19,7 @@ matrix, the GPT Pro handoff packet and the ledger.
 SPEC is a comma list of name[@effort][:count], e.g. "sol:3,gemini:1,opus:1".
 Names come from heads.json (see heads.py list): codex, agy, opencode, openrouter, local, command heads run here; agent heads
 (opus sonnet fable) are launched by the orchestrator with the Agent tool (general-purpose).
-Default codex head is sol (gpt-6.2-sol). astra (gpt-6.2-astra) is opt-in only."""
+Default codex head is sol (gpt-6.2-sol). astra (gpt-6.3-astra) is opt-in only."""
 import sys, os, re, json, glob, time, hashlib, shutil, subprocess, unicodedata, difflib, argparse
 import urllib.request, urllib.error, urllib.parse, html.parser, ipaddress, socket, tempfile
 import http.server, threading, select
@@ -134,7 +134,7 @@ def parse_spec(spec):
         ch, model, deff = HEADS[name]
         if name not in WEB and ch == "local": die("local heads have no web access; factcheck needs web heads")
         if name not in WEB: die(f"head '{name}' has no web access (web: false in heads.json); factcheck needs it")
-        if eff and ch == "agy": die(f"agy effort is baked into the model name; use gemini, gemini-hydrogen or gemini-flash, not '{part}'")
+        if eff and ch == "agy": die(f"agy effort is baked into the model name; use gemini, gemini-helium, gemini-hydrogen or gemini-flash, not '{part}'")
         base = name if not eff or eff == deff else f"{name}.{eff}"
         for i in range(1, n + 1):
             heads.append({"head": f"{base}-{i}", "name": name, "channel": ch, "model": model, "effort": eff or deff})

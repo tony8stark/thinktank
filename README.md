@@ -116,9 +116,9 @@ The only AI subscription you need is Claude Code. The skills detect what else is
 
 | installed | panel |
 |-----------|-------|
-| Claude Code only | Opus (and Sonnet) heads via the Agent tool; works, but one model family shares blind spots |
-| + [codex CLI](https://github.com/openai/codex), signed in | codex heads (`gpt-6.2-sol`, low effort) carry the repeats, Opus adds a second family; recommended. `luna` (`gpt-6-luna`) and `astra` (`gpt-6.2-astra`) are also shipped but join only when you name them |
-| + `agy` (Antigravity CLI) | adds a Gemini head: `gemini` (Gemini 4 Neon). When Neon is out of quota or your `agy models` does not list it, that job falls back to `gemini-hydrogen` (Gemini 4 Hydrogen), then `gemini-flash` (Gemini 3.8 Flash, on an older agy that still lists it), and the report names the model that answered |
+| Claude Code only | Opus (and Sonnet) heads via the Agent tool, in the version your Claude Code maps those names to (Opus 5.6 on Claude Code 2.1.358); works, but one model family shares blind spots |
+| + [codex CLI](https://github.com/openai/codex), signed in | codex heads (`gpt-6.2-sol`, low effort) carry the repeats, Opus adds a second family; recommended. `luna` (`gpt-6-luna`) and `astra` (`gpt-6.3-astra`) are also shipped but join only when you name them |
+| + `agy` (Antigravity CLI) | adds a Gemini head: `gemini` (Gemini 4 Neon). When Neon is out of quota or your `agy models` does not list it, that job falls back to `gemini-helium` (Gemini Helium), then `gemini-hydrogen` (Gemini 4 Hydrogen), then `gemini-flash` (Gemini 3.8 Flash, on an older agy that still lists it), and the report names the model that answered |
 | + `OPENROUTER_API_KEY` in the environment | OpenRouter heads (`or-gpt`, `or-gemini`, `or-deepseek`): other model families without installing their CLIs; paid per call |
 | + [OpenCode](https://opencode.ai) CLI, 1.x or 2.x | any model you have set up in OpenCode, once you add a head for it (below) |
 | + a local model server: [Ollama](https://ollama.com), [LM Studio](https://lmstudio.ai) (or LM Studio Bionic), llama.cpp, vLLM, Jan | local heads you add yourself (below): with the server on your own machine, private and free per call, but weaker than hosted models; ThinkTank only, never picked automatically |
@@ -181,7 +181,7 @@ OpenRouter and local heads take an optional `params` object that is merged into 
 A head can name up to three other heads to try when it fails with a quota error or its model is gone:
 
 ```
-python3 scripts/heads.py set gemini '{"fallback": ["gemini-hydrogen", "gemini-flash"]}'
+python3 scripts/heads.py set gemini '{"fallback": ["gemini-helium", "gemini-hydrogen", "gemini-flash"]}'
 ```
 
 That is the shipped setting for `gemini`. The job keeps its name (`gemini-1`), the log of the attempt that gave way stays as `log/gemini-1.attempt1.log`, and the meta file records `requested_model`, `answered_by`, `fallback_reason` and `attempts`, so a report never files an answer under the wrong model. A timeout, a refusal or an empty answer does not trigger a fallback. The shipped registry only falls back within one channel; a fallback you add on OpenRouter costs money each time it fires. Not for Agent-tool or command heads.

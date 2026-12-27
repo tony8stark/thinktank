@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.12.0 (2026-12-27)
+
+- New head `gemini-helium`: Gemini Helium (high) through the Antigravity CLI, Google's successor to Gemini 4 Hydrogen. `gemini` stays on Gemini 4 Neon and now falls back to Helium first, then Hydrogen, then 3.8 Flash. Ask for `gemini-helium` by name when you want a faster Gemini head. An agy that does not list Helium skips it, so nothing breaks there.
+- The OpenRouter head `or-gemini` runs `google/gemini-helium` instead of `google/gemini-4-hydrogen`, at the same catalogue price ($1.50 / $7.50 per million tokens, a lower bound).
+- The opt-in codex head `astra` runs `gpt-6.3-astra` (was `gpt-6.2-astra`). `sol` stays on `gpt-6.2-sol` and `luna` on `gpt-6-luna`: codex 0.180.0 lists no newer Sol or Luna.
+- Opus 5.6 needs no change: the `opus` head is a Claude Code model name, not a fixed version. On Claude Code 2.1.358 `opus` runs `claude-opus-5-6` and `sonnet` runs `claude-sonnet-5-6` (checked with a live call each). On an older Claude Code, update it to get them.
+- Checked live on a three-question reasoning brief: Helium through agy (two runs, 9 s and 11 s), Helium through OpenRouter (13 s), Hydrogen (14 s), Neon (16 s) and Astra 6.3 (8 s) each answered 3 of 3. That shows the heads work, not which one is better.
+- FactCheck still does not offer the Gemini heads: on agy 1.6.4 Helium has `search_web` but no tool that opens a page, as Neon and Hydrogen before it.
+- A model you set in your own `~/.config/thinktank/heads.json` is not changed by this update.
+
 ## 1.11.0 (2026-12-16)
 
 - A run can be pinned to a git commit. `revision.py <run-dir> <repo-dir> --cat <paths>` writes `source.json` into the run directory (repository name, commit, branch, whether the working tree is dirty) and prints, for the brief, a `Revision:` line and each named file as it is in that commit, with line numbers. Reason: in an audit run by another tool, 16 of 52 findings pointed at line numbers that matched no version of the code. Heads cannot see the repository, and code pasted without line numbers leaves them to guess. The output contract of the brief template has a `where` field for `path:line`.

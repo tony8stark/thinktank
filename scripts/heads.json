@@ -3,15 +3,16 @@
   "heads": {
     "sol":          {"channel": "codex", "model": "gpt-6.2-sol", "effort": "low", "family": "openai", "web": true},
     "luna":         {"channel": "codex", "model": "gpt-6-luna", "effort": "medium", "family": "openai", "web": true},
-    "astra":        {"channel": "codex", "model": "gpt-6.2-astra", "effort": "low", "family": "openai", "web": true},
-    "gemini":       {"channel": "agy", "model": "gemini-4-neon-high", "effort": "-", "family": "google", "web": true, "fallback": ["gemini-hydrogen", "gemini-flash"]},
+    "astra":        {"channel": "codex", "model": "gpt-6.3-astra", "effort": "low", "family": "openai", "web": true},
+    "gemini":       {"channel": "agy", "model": "gemini-4-neon-high", "effort": "-", "family": "google", "web": true, "fallback": ["gemini-helium", "gemini-hydrogen", "gemini-flash"]},
+    "gemini-helium": {"channel": "agy", "model": "gemini-helium-high", "effort": "-", "family": "google", "web": true, "fallback": ["gemini-hydrogen", "gemini-flash"]},
     "gemini-hydrogen": {"channel": "agy", "model": "gemini-4-hydrogen-high", "effort": "-", "family": "google", "web": true, "fallback": ["gemini-flash"]},
     "gemini-flash": {"channel": "agy", "model": "gemini-3.8-flash-high", "effort": "-", "family": "google", "web": true},
     "opus":         {"channel": "agent", "model": "opus", "effort": "low", "family": "anthropic", "web": true},
     "sonnet":       {"channel": "agent", "model": "sonnet", "effort": "low", "family": "anthropic", "web": true},
     "fable":        {"channel": "agent", "model": "fable", "effort": "low", "family": "anthropic", "web": true},
     "or-gpt":       {"channel": "openrouter", "model": "openai/gpt-6.2-sol", "effort": "low", "family": "openai", "web": true},
-    "or-gemini":    {"channel": "openrouter", "model": "google/gemini-4-hydrogen", "effort": "-", "family": "google", "web": true},
+    "or-gemini":    {"channel": "openrouter", "model": "google/gemini-helium", "effort": "-", "family": "google", "web": true},
     "or-deepseek":  {"channel": "openrouter", "model": "deepseek/deepseek-v4-pro", "effort": "-", "family": "deepseek", "web": true}
   }
 }
