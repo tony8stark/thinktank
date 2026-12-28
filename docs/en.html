@@ -76,6 +76,7 @@
   h3 { font-size: 1.05rem; font-weight: 700; margin: 0 0 0.3rem; }
   p { margin: 0 0 1rem; }
   .narrow { max-width: 40rem; }
+  .model { white-space: nowrap; }
   .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1.4rem; margin-top: 1.4rem; }
   .card { border: 2.5px solid var(--ink); border-radius: var(--blob); padding: 1.4rem 1.5rem 1.2rem; }
   .card:nth-child(even) { border-radius: 18px 225px 18px 255px / 255px 18px 225px 18px; }
@@ -212,7 +213,7 @@
   <div class="two">
     <div class="card">
       <span class="name">Separate rooms</span><span class="aka">aka grilling them one by one</span>
-      <p>Ask Codex, “Did we break anything with this change?” It can send the same brief to two Claude models and one Gemini. Each answers alone, without seeing what the others said.</p>
+      <p>Ask Codex, “Did we break anything with this change?” It can send the same brief to Claude and Gemini. Each answers alone, without seeing what the others said.</p>
       <p>The report shows where the reviewers agree, where they disagree and what they couldn’t check. If just one spots a bug, your assistant checks it against the code.</p>
     </div>
     <div class="card">
@@ -299,7 +300,7 @@
   <h2 class="squiggle">What you need</h2>
   <p class="narrow">Choose where to work. The plugin is free. Each model uses the allowance of the account you signed in with.</p>
   <ul class="need">
-    <li><span class="tag must">Codex</span><span>For the default panel, use <a href="https://openai.com/codex/">Codex</a> with at least one helper on your computer. Sign in to <a href="https://claude.com/download">Claude Code</a> with a Claude plan or use Gemini through <a href="https://antigravity.google/">Antigravity</a>. With both, Opus, Sonnet and Gemini answer. FactCheck needs Claude Code or another model that can search and open pages.</span></li>
+    <li><span class="tag must">Codex</span><span>For the default panel, use <a href="https://openai.com/codex/">Codex</a> with at least one helper on your computer. Sign in to <a href="https://claude.com/download">Claude Code</a> with a Claude plan or use <a href="https://antigravity.google/">Antigravity</a> with access to Gemini. With both apps, the default reviewers are <span class="model" translate="no">Claude Opus</span>, <span class="model" translate="no">Claude Sonnet</span> and <span class="model" translate="no">Gemini Neon</span>. FactCheck needs Claude Code or another model that can search and open pages.</span></li>
     <li><span class="tag must">Claude Code</span><span>A <a href="https://claude.com/pricing">plan with Claude Code access</a> is enough. Several Claude heads can answer on their own. Add Codex and Antigravity to hear from GPT and Gemini too.</span></li>
     <li><span class="tag">optional</span><span>An <a href="https://openrouter.ai/">OpenRouter</a> key: a pass to a whole pack of other AIs, paid per request. For those who find three cooks in the kitchen too few.</span></li>
   </ul>
@@ -335,13 +336,13 @@
   </ul>
   <p class="narrow">In Codex, say “ThinkTank off” to stop automatic panels for this chat. In Claude Code use <kbd>/thinktank:thinktank off</kbd>. Switch <kbd>off</kbd> to <kbd>on</kbd> to bring them back.</p>
   <h3 class="sub" id="deep">When a mistake would be costly</h3>
-  <p class="narrow">Planning a database migration with no downtime? Say “ThinkTank deep, review this plan.” Claude Fable, Gemini Carbon and Claude Opus each check the plan independently.</p>
+  <p class="narrow">Planning a database migration with no downtime? Say “ThinkTank deep, review this plan.” <span class="model" translate="no">Claude Fable</span>, <span class="model" translate="no">Gemini Carbon</span> and <span class="model" translate="no">Claude Opus</span> each check the plan independently.</p>
   <p class="narrow">To let your assistant pick these three reviewers for you, say “Enable ThinkTank deep for the hardest tasks.” You need access to Fable in Claude Code and Carbon in Antigravity. Check both plans. These models can use up your quota faster, and extra requests can cost money.</p>
 </section>
 
 <section>
   <h2 class="squiggle">What it will eat</h2>
-  <p class="narrow">In Codex, GPT tokens pay for preparing the brief, checking answers and writing the report. The default panel makes no additional GPT calls. Opus and Sonnet use your Claude allowance. Gemini uses its own.</p>
+  <p class="narrow">In Codex, GPT tokens pay for preparing the brief, checking answers and writing the report. The default panel makes no additional GPT calls. Claude and Gemini have separate usage limits.</p>
   <p class="narrow">How much do reviewers use in Claude Code? These medians come from 150 of the author’s panels between 1 November and 27 December 2026. Each used Claude, GPT and Gemini, with all heads responding and token counts available for all three groups.</p>
   <ul class="nums">
     <li><b>4 or 5</b>heads in 146 of the 150 panels</li>
@@ -356,7 +357,7 @@
   <h3 class="sub">How not to burn your limit</h3>
   <p class="narrow">A few ways to save tokens.</p>
   <ul class="tips">
-    <li>In Codex you can choose the reviewers. Try “ThinkTank, ask only Gemini and Sonnet.”</li>
+    <li>In Codex you can choose the reviewers. Try “ThinkTank, ask only <span class="model" translate="no">Claude Sonnet</span> and <span class="model" translate="no">Gemini Neon</span>.”</li>
     <li>Save panels for decisions that deserve a second opinion.</li>
     <li>Give it less material: one file instead of a whole folder. Every head reads everything you hand over.</li>
     <li>Claude limit melting? Set a lower reasoning level for the chat itself in Claude Code.</li>

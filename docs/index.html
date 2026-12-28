@@ -76,6 +76,7 @@
   h3 { font-size: 1.05rem; font-weight: 700; margin: 0 0 0.3rem; }
   p { margin: 0 0 1rem; }
   .narrow { max-width: 40rem; }
+  .model { white-space: nowrap; }
   .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1.4rem; margin-top: 1.4rem; }
   .card { border: 2.5px solid var(--ink); border-radius: var(--blob); padding: 1.4rem 1.5rem 1.2rem; }
   .card:nth-child(even) { border-radius: 18px 225px 18px 255px / 255px 18px 225px 18px; }
@@ -212,7 +213,7 @@
   <div class="two">
     <div class="card">
       <span class="name">Допит поодинці</span><span class="aka">він же нарада по різних кімнатах</span>
-      <p>Пишеш у Codex, наприклад, «Перевір, чи ми нічого не зламали». Він розсилає те саме завдання двом моделям Claude та одній Gemini. Кожна відповідає сама й чужих відповідей не бачить.</p>
+      <p>Пишеш у Codex, наприклад, «Перевір, чи ми нічого не зламали». Він може надіслати те саме завдання моделям Claude та Gemini. Кожна відповідає сама й чужих відповідей не бачить.</p>
       <p>У звіті побачиш, де думки збіглися, де розійшлися і чого ніхто не перевірив. Якщо помилку помітив лише один AI, твій помічник сам звірить його слова з кодом.</p>
     </div>
     <div class="card">
@@ -299,7 +300,7 @@
   <h2 class="squiggle">Що потрібно</h2>
   <p class="narrow">Обери, де працюватимеш. Плагін безкоштовний. Кожна модель витрачає ліміт того акаунта, під яким ти в неї зайшов.</p>
   <ul class="need">
-    <li><span class="tag must">Codex</span><span>Для наради потрібні <a href="https://openai.com/codex/">Codex</a> і хоча б один помічник на комп'ютері. Підійде <a href="https://claude.com/download">Claude Code</a> з підпискою Claude або Gemini через <a href="https://antigravity.google/">Antigravity</a>. Є обидва? Відповідатимуть Opus, Sonnet і Gemini. Для перевірки фактів знадобиться Claude Code або інша модель, яка вміє шукати й відкривати сторінки.</span></li>
+    <li><span class="tag must">Codex</span><span>Для наради потрібні <a href="https://openai.com/codex/">Codex</a> і хоча б один помічник на комп'ютері. Підійде <a href="https://claude.com/download">Claude Code</a> з підпискою Claude або <a href="https://antigravity.google/">Antigravity</a> з доступом до Gemini. Маєш обидві програми? Тоді за замовчуванням відповідають <span class="model" translate="no">Claude Opus</span>, <span class="model" translate="no">Claude Sonnet</span> і <span class="model" translate="no">Gemini Neon</span>. Для перевірки фактів знадобиться Claude Code або інша модель, яка вміє шукати й відкривати сторінки.</span></li>
     <li><span class="tag must">Claude Code</span><span>Вистачить <a href="https://claude.com/pricing">підписки з доступом до Claude Code</a>. Відповідатимуть кілька голів Claude. Хочеш почути ще й GPT та Gemini? Додай Codex і Antigravity.</span></li>
     <li><span class="tag">за бажанням</span><span>Ключ <a href="https://openrouter.ai/">OpenRouter</a>: код доступу до цілої зграї інших AI з оплатою за кожен запит. Для тих, кому трьох кухарів на кухні замало.</span></li>
   </ul>
@@ -335,13 +336,13 @@
   </ul>
   <p class="narrow">У Codex напиши «ThinkTank off», щоб до кінця розмови помічник не кликав інших сам. У Claude Code для цього є команда <kbd>/thinktank:thinktank off</kbd>. Хочеш знову скликати наради? Заміни <kbd>off</kbd> на <kbd>on</kbd>.</p>
   <h3 class="sub" id="deep">Коли помилку дорого виправляти</h3>
-  <p class="narrow">Якщо вирішуєш, як перенести базу даних без зупинки сайту, напиши «ThinkTank deep, перевір цей план». Над планом окремо працюватимуть Claude Fable, Gemini Carbon і Claude Opus.</p>
+  <p class="narrow">Якщо вирішуєш, як перенести базу даних без зупинки сайту, напиши «ThinkTank deep, перевір цей план». Над планом окремо працюватимуть <span class="model" translate="no">Claude Fable</span>, <span class="model" translate="no">Gemini Carbon</span> і <span class="model" translate="no">Claude Opus</span>.</p>
   <p class="narrow">Щоб помічник сам кликав цю трійку, напиши «Увімкни ThinkTank deep для найскладніших завдань». Потрібен доступ до Fable у Claude Code і до Carbon в Antigravity. Перевір умови обох підписок. Ці моделі швидше вичерпують ліміт, а за додаткові запити іноді доводиться платити.</p>
 </section>
 
 <section>
   <h2 class="squiggle">Скільки це з'їсть</h2>
-  <p class="narrow">У Codex на підготовку завдання, перевірку відповідей і сам звіт ідуть токени GPT. За стандартних налаштувань додаткових запитів до GPT немає. Opus і Sonnet витрачають твій ліміт Claude, а Gemini має свій.</p>
+  <p class="narrow">У Codex на підготовку завдання, перевірку відповідей і сам звіт ідуть токени GPT. За стандартних налаштувань додаткових запитів до GPT немає. У Claude та Gemini окремі ліміти.</p>
   <p class="narrow">А скільки витрачають голови у Claude Code? Автор порахував медіани за 150 нарад з 1 листопада до 27 грудня 2026 року. Взяв лише ті, де відповідали Claude, GPT і Gemini, усі голови впоралися й кожна група показала свої витрати.</p>
   <ul class="nums">
     <li><b>4 або 5</b>голів у 146 зі 150 нарад</li>
@@ -356,7 +357,7 @@
   <h3 class="sub">Як не спалити ліміт</h3>
   <p class="narrow">Кілька способів заощадити токени.</p>
   <ul class="tips">
-    <li>У Codex можеш сам вибрати, кого питати. Напиши «ThinkTank, запитай лише Gemini та Sonnet».</li>
+    <li>У Codex можеш сам вибрати, кого питати. Напиши «ThinkTank, запитай лише <span class="model" translate="no">Claude Sonnet</span> і <span class="model" translate="no">Gemini Neon</span>».</li>
     <li>Не скликай нараду через дрібниці. Часто вистачає однієї відповіді.</li>
     <li>Давай менше матеріалу: один файл замість цілої теки. Кожна голова читає все, що ти дав.</li>
     <li>Ліміт Claude тане? Постав у Claude Code нижчий рівень міркування для самої розмови.</li>

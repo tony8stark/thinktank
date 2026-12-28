@@ -7,7 +7,7 @@ Give several models the same question in separate conversations. Your main assis
 - **ThinkTank** reviews code, design choices or conclusions from data. It records which heads answered, where they agreed and how many tokens they reported.
 - **FactCheck** checks each claim against web sources. A script checks the quoted words on the cited pages. You get a corrected text with sources and, optionally, a dossier for another reviewer.
 
-In Codex, try **"Use ThinkTank to review this diff with Claude and Gemini. Check any finding only one model raised."** With both CLIs available, Opus, Sonnet and Gemini review the material. Codex prepares the brief, checks the evidence and writes the report. You still use GPT for that conversation. The default panel adds no GPT calls.
+In Codex, try **"Use ThinkTank to review this diff with Claude and Gemini. Check any finding only one model raised."** With both CLIs available, the default reviewers are Claude Opus, Claude Sonnet and Gemini Neon. Codex prepares the brief, checks the evidence and writes the report. You still use GPT for that conversation. The default panel adds no GPT calls.
 
 ## How it works
 
@@ -160,16 +160,18 @@ For the default panel you need at least one of the following on PATH. The Codex 
 
 | Available to Codex | ThinkTank reviewers | FactCheck reviewers |
 |---|---|---|
-| Claude Code and Antigravity | Opus, Sonnet, Gemini | Claude only |
-| Claude Code (`claude`, signed in with a Claude plan) | Opus twice and Sonnet | Claude only |
-| Antigravity (`agy`, signed in) | Gemini three times | Choose a web-enabled head explicitly |
+| Claude Code and Antigravity | Claude Opus, Claude Sonnet, Gemini Neon | Claude only |
+| Claude Code (`claude`, signed in with a Claude plan) | Claude Opus twice and Claude Sonnet | Claude only |
+| Antigravity (`agy`, signed in) | Gemini Neon three times | Choose a web-enabled head explicitly |
 | Neither | Choose heads explicitly | Choose web-enabled heads explicitly |
+
+The default head `gemini` (agy, gemini-4-neon-high) requests Gemini Neon. If Antigravity does not list Neon or Neon reports a quota error, ThinkTank tries Gemini Helium first. The report names the model that answered.
 
 **What uses your quota.** Codex does the coordination. With the default panel, Claude and Gemini use their own accounts. The main chat's usage is separate from the per-head ledger. The Claude count includes cache reads and writes. The CLI's equivalent API price is not recorded as a charge. Account limits and any extra usage settings still apply. Explicitly selected or pinned heads can use GPT, metered APIs, local servers or your own commands. Existing user overrides and pins are shared between hosts. A bare OpenRouter key never adds a paid head to the Codex defaults.
 
 **Claude access.** Use a recent Claude Code CLI with `--safe-mode`, `--restricted` and a Claude plan login (tested with 2.1.358). The runner checks `claude auth status --json` and skips API-only logins. It passes the brief on stdin, disables session persistence and supplies no custom MCP servers. ThinkTank gets no tools. FactCheck gets WebSearch and WebFetch only. If the CLI fails or returns an unexpected tool list the head is excluded. For plan usage see [Anthropic's notes on print mode](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan).
 
-**FactCheck in Codex.** Quick runs Sonnet twice, standard runs Opus and Sonnet, and money runs Opus twice and Sonnet. These are single-family checks. All heads check every claim, across chunks for long texts. Codex builds the claim list itself. Independent GPT extraction and dossier rehearsal are opt-in here. The Gemini CLI lacks a page reader in print mode on the tested version, so it is excluded from the web defaults.
+**FactCheck in Codex.** Quick runs Sonnet twice, standard runs Opus and Sonnet, and money runs Opus twice and Sonnet. These are single-family checks. All heads check every claim, across chunks for long texts. Codex builds the claim list itself. Independent GPT extraction and dossier rehearsal are opt-in here. The tested version of the Antigravity CLI lacks a page reader in print mode, so it is excluded from the web defaults.
 
 In registry files, keep `agent` for Claude heads. In a Codex run the scripts display `claude` for that channel.
 
