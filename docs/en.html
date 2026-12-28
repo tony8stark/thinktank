@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#fdfdfb">
 <title>ThinkTank: don't trust one AI</title>
-<meta name="description" content="A free Claude Code plugin by Alex Borshch. It asks several AIs the same question separately, merges one report and checks the facts in a text against sources. What you need and how to install it with one message.">
+<meta name="description" content="A free plugin for Claude Code and Codex by Alex Borshch. It asks several AIs the same question separately, merges one report and checks the facts in a text against sources. What you need and how to install it with one message.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Alex Borshch">
 <meta property="og:locale" content="en_US">
 <meta property="og:url" content="https://alex-borshch.com/thinktank/">
 <meta property="og:title" content="ThinkTank: don't trust one AI">
-<meta property="og:description" content="A free Claude Code plugin by Alex Borshch. It asks several AIs the same question separately, merges one report and checks the facts in a text against sources. What you need and how to install it with one message.">
+<meta property="og:description" content="A free plugin for Claude Code and Codex by Alex Borshch. It asks several AIs the same question separately, merges one report and checks the facts in a text against sources. What you need and how to install it with one message.">
 <meta property="og:image" content="https://alex-borshch.com/brand/og/thinktank-en.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -76,7 +76,7 @@
   h3 { font-size: 1.05rem; font-weight: 700; margin: 0 0 0.3rem; }
   p { margin: 0 0 1rem; }
   .narrow { max-width: 40rem; }
-  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 1.4rem; margin-top: 1.4rem; }
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1.4rem; margin-top: 1.4rem; }
   .card { border: 2.5px solid var(--ink); border-radius: var(--blob); padding: 1.4rem 1.5rem 1.2rem; }
   .card:nth-child(even) { border-radius: 18px 225px 18px 255px / 255px 18px 225px 18px; }
   .card .name { font-family: var(--hand); font-weight: 700; font-size: 1.9rem; line-height: 1; color: var(--beet); display: block; margin-bottom: 0.1rem; }
@@ -92,6 +92,13 @@
   .os s { color: var(--muted); text-decoration-color: var(--beet); text-decoration-thickness: 2px; }
   .os small { font-family: var(--sans); font-size: 0.8125rem; color: var(--muted); margin-left: 0.3rem; }
 
+  .setup { border: 0; min-width: 0; margin: 0; padding: 0; }
+  .setup legend { font-weight: 700; padding: 0 0 0.65rem; }
+  .setup label { display: inline-block; cursor: pointer; padding: 0.35rem 0.85rem; font: 700 1.55rem/1.2 var(--hand); border-radius: var(--blob); border: 2px solid var(--ink); }
+  .setup input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .setup input:checked + label { color: #fff; background: var(--beet); border-color: var(--beet); }
+  .setup input:focus-visible + label { outline: 3px solid var(--ink); outline-offset: 3px; }
+  #for-claude:checked ~ .for-codex, #for-codex:checked ~ .for-claude { display: none; }
   .note { position: relative; border: 2.5px solid var(--ink); border-radius: 14px 28px 16px 30px / 28px 14px 30px 16px; background: #fffdf3; padding: 1.3rem 1.4rem 4.6rem; font-family: var(--mono); font-size: 0.875rem; line-height: 1.65; max-width: 46rem; white-space: pre-wrap; word-break: break-word; transform: rotate(-0.4deg); margin: 1.2rem 0 1.6rem; }
   .copy { position: absolute; right: 1rem; bottom: 0.9rem; font-size: 1.55rem; padding: 0.5rem 1.2rem 0.6rem; transform: rotate(-2deg); }
   .copy:hover { transform: rotate(1deg) scale(1.05); }
@@ -123,7 +130,7 @@
   .tips { margin: 0; padding-left: 1.2rem; max-width: 40rem; } .tips li { margin-bottom: 0.5rem; } .tips li::marker { color: var(--beet); }
   .sub { margin: 1.8rem 0 0.7rem; font-size: 1.15rem; }
   kbd { font-family: var(--mono); font-size: 0.875rem; border: 1.5px solid var(--ink); border-radius: 6px; padding: 0.05rem 0.4rem; white-space: nowrap; background: #fffdf3; }
-  .fine { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1.2rem 2.5rem; }
+  .fine { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1.2rem 2.5rem; }
   .fine p { margin: 0; color: #3d3d3d; font-size: 0.9375rem; }
   footer { padding: 1.2rem 0 2.5rem; font-size: 0.875rem; color: var(--muted); border-top: 1px solid var(--rule); display: flex; flex-wrap: wrap; gap: 0.4rem 1.6rem; }
   @media (max-width: 560px) { .need li { grid-template-columns: 1fr; } .asks li:nth-child(even) { margin-left: 0; } }
@@ -148,7 +155,7 @@
 <div class="hero col">
   <div>
     <h1>Don't trust one AI. <span>Grill several, one by one.</span></h1>
-    <p class="lede">ThinkTank puts different AIs in separate rooms: no hints, no group chat, nobody copies anybody. Then Claude compares their testimony and hands you one report in plain words.</p>
+    <p class="lede">ThinkTank puts different AIs in separate rooms. No hints, no group chat, nobody copies anybody. Claude or Codex checks their answers and gives you one report in plain words.</p>
     <a class="cta beet-btn" href="#install">Install ThinkTank</a>
     <span class="free">free, no scary commands</span>
   </div>
@@ -200,13 +207,13 @@
 <div class="col">
 <section>
   <h2 class="squiggle">What it is</h2>
-  <p class="narrow">ThinkTank is a free plugin for <a href="https://claude.com/product/claude-code">Claude Code</a> by Alex Borshch. A plugin is a small add-on that teaches a program new tricks. Claude Code is a mode of the Claude desktop app (the Code tab) where Claude works with files on your computer.</p>
-  <p class="narrow">Two battle modes:</p>
+  <p class="narrow">ThinkTank is a free plugin by Alex Borshch for <a href="https://claude.com/product/claude-code">Claude Code</a> and <a href="https://openai.com/codex/">Codex</a>. Install it in the app you use. That app will call the panel and check the results.</p>
+  <p class="narrow">Pick one of two modes.</p>
   <div class="two">
     <div class="card">
       <span class="name">Separate rooms</span><span class="aka">aka grilling them one by one</span>
-      <p>You ask Claude a question, and it quietly passes it to several AIs at once: GPT from OpenAI, Gemini from Google and one more Claude. There is no chat between them: each sits alone and never sees the others' answers, so they can't get their story straight.</p>
-      <p>Then Claude puts it all into one report: what everyone agrees on, what only one of them noticed (Claude checks that itself before showing you) and what nobody checked. Good for reviewing code, choosing between options, or deciding whether to believe a conclusion drawn from numbers.</p>
+      <p>Ask Codex, “Did we break anything with this change?” It can send the same brief to two Claude models and one Gemini. Each answers alone, without seeing what the others said.</p>
+      <p>The report shows where the reviewers agree, where they disagree and what they couldn’t check. If just one spots a bug, your assistant checks it against the code.</p>
     </div>
     <div class="card">
       <span class="name">Lie detector</span><span class="aka">aka fact-checking</span>
@@ -218,9 +225,9 @@
 
 <section>
   <h2 class="squiggle">How it works</h2>
-  <p class="narrow">We call each separate request to an AI a "head". One head is one AI that answered alone, without peeking at the others. A panel usually has four or five heads: you can ask the same AI the same question twice, and the second time it notices different things.</p>
+  <p class="narrow">We call each separate request to an AI a “head”. Ask the same model twice and it can catch something it missed the first time. A typical Codex panel has three heads. Claude Code often uses four or five.</p>
   <svg class="flow" viewBox="0 0 640 500" role="img" aria-labelledby="flowT">
-    <title id="flowT">Diagram: you ask Claude, it hands the question to heads in separate rooms, then merges the answers into one report</title>
+    <title id="flowT">Your question goes to Claude or Codex, which sends a brief to separate reviewers and checks their answers.</title>
     <g filter="url(#wobble)">
       <rect class="ink paper" x="255" y="6" width="130" height="50" rx="14"/>
       <rect class="ink paper" x="130" y="100" width="380" height="54" rx="14"/>
@@ -240,20 +247,20 @@
       <path class="wall" d="M215 204 L215 322 M425 204 L425 322"/>
     </g>
     <text x="320" y="40">You</text>
-    <text x="320" y="136">Claude hands out the question</text>
+    <text x="320" y="136">Claude or Codex</text>
     <use class="lg" href="#i-gpt" x="46" y="232" width="24" height="24"/><text x="122" y="254">GPT</text>
     <use class="lg" href="#i-gemini" x="262" y="232" width="24" height="24"/><text x="336" y="254">Gemini</text>
-    <use class="lg" href="#i-claude" x="456" y="232" width="24" height="24"/><text x="552" y="254">Claude #2</text>
+    <use class="lg" href="#i-claude" x="456" y="232" width="24" height="24"/><text x="552" y="254">Claude</text>
     <text class="sm" x="110" y="290">alone in a room</text><text class="sm" x="320" y="290">alone in a room</text><text class="sm" x="530" y="290">alone in a room</text>
-    <text x="320" y="402">Claude compares and checks</text>
+    <text x="320" y="402">Check the answers</text>
     <text x="320" y="480" style="fill:#fdfdfb">One report</text>
   </svg>
   <ol class="steps">
-    <li>You ask Claude a question, same as always.</li>
-    <li>Claude writes one brief for everyone and sends it out at the same time.</li>
+    <li>Ask your question in Claude Code or Codex.</li>
+    <li>Your assistant writes one brief and sends it to everyone at once.</li>
     <li>The heads answer separately. They never see each other.</li>
-    <li>Claude merges the answers: what three or more heads said, what two said, and what only one said. Whatever only one said, Claude checks itself.</li>
-    <li>You get one report, and its last line shows what it cost.</li>
+    <li>Your assistant compares the answers and checks each finding that only one head mentioned.</li>
+    <li>You get one report with the reviewers’ token counts at the bottom.</li>
   </ol>
 </section>
 
@@ -290,10 +297,10 @@
 
 <section>
   <h2 class="squiggle">What you need</h2>
-  <p class="narrow">The plugin itself is free and stays out of your wallet: it eats the limits of subscriptions you already have. What goes into the pot:</p>
+  <p class="narrow">Choose where to work. The plugin is free. Each model uses the allowance of the account you signed in with.</p>
   <ul class="need">
-    <li><span class="tag must">required</span><span><a href="https://claude.com/pricing">A paid Claude subscription</a>: Pro or Max, the free plan has no Claude Code. Get the app <a href="https://claude.com/download">here</a>. With that alone the plugin already works: several separate Claudes confer.</span></li>
-    <li><span class="tag">recommended</span><span>Both, not one of the two. A ChatGPT subscription and OpenAI's <a href="https://openai.com/codex/">Codex</a> app: GPT joins the panel. The regular ChatGPT app on your computer is not enough for this, Codex is a separate program. No need to hunt for it yourself: during install Claude checks whether you have it and tells you what to do. And Gemini through Google's <a href="https://antigravity.google/">Antigravity</a> app. The most useful upgrade: other AI families, trained on other data. That variety gives a fuller answer instead of one tilted toward a single AI.</span></li>
+    <li><span class="tag must">Codex</span><span>For the default panel, use <a href="https://openai.com/codex/">Codex</a> with at least one helper on your computer. Sign in to <a href="https://claude.com/download">Claude Code</a> with a Claude plan or use Gemini through <a href="https://antigravity.google/">Antigravity</a>. With both, Opus, Sonnet and Gemini answer. FactCheck needs Claude Code or another model that can search and open pages.</span></li>
+    <li><span class="tag must">Claude Code</span><span>A <a href="https://claude.com/pricing">plan with Claude Code access</a> is enough. Several Claude heads can answer on their own. Add Codex and Antigravity to hear from GPT and Gemini too.</span></li>
     <li><span class="tag">optional</span><span>An <a href="https://openrouter.ai/">OpenRouter</a> key: a pass to a whole pack of other AIs, paid per request. For those who find three cooks in the kitchen too few.</span></li>
   </ul>
 </section>
@@ -301,52 +308,53 @@
 <section>
   <h2 class="squiggle">Which computers</h2>
   <div class="os"><span>macOS<small>works</small></span><span>Linux<small>works</small></span><span><s>Windows</s><small>no borscht delivered here</small></span></div>
-  <p class="narrow">Windows is not supported: untested, and part of the plugin won't start there.</p>
+  <p class="narrow">This release does not support Windows yet.</p>
 </section>
 
 <section id="install">
   <h2 class="squiggle">How to install</h2>
-  <p class="narrow">Put the smelling salts away: there are no commands to type. Copy this text, paste it into Claude Code, and let Claude do the dirty work: install its own supervisors.</p>
-  <div class="note"><span id="prompt">Install the ThinkTank plugin for me. Run these two commands in order: `claude plugin marketplace add tony8stark/thinktank`, then `claude plugin install thinktank@thinktank`. If there is no claude command, run the same commands through "$CLAUDE_CODE_EXECPATH". After that, check whether the programs codex and agy are on this computer and explain to me in plain words: what already works, what is missing, and what I should do to get GPT and Gemini into the panel too. Do not install anything else without my permission. At the end, tell me to restart Claude Code.</span><button class="copy beet-btn" id="copy" type="button">Copy</button></div>
-  <ol class="steps">
-    <li>Open the Claude app, go to the Code tab and start a new chat.</li>
-    <li>Paste the copied text and send it. Yes, that's all the "magic".</li>
-    <li>Claude will ask permission to run the commands: say yes, it works for you.</li>
-    <li>Quit the Claude app and open it again. That's it, you're in the gang.</li>
-  </ol>
+  <p class="narrow">Pick your app, copy the message and send it in a new chat. Let your assistant install its own supervisors.</p>
+  <fieldset class="setup">
+    <legend>Where do you want ThinkTank?</legend>
+    <input type="radio" name="host" id="for-claude" checked><label for="for-claude">Claude Code</label>
+    <input type="radio" name="host" id="for-codex"><label for="for-codex">Codex</label>
+    <div class="note for-claude"><span id="prompt">Install ThinkTank in Claude Code. Run `claude plugin marketplace add tony8stark/thinktank`, then `claude plugin install thinktank@thinktank`. If claude is missing, use "$CLAUDE_CODE_EXECPATH". Check whether codex and agy are installed and tell me how to invite GPT and Gemini. Do not install anything else without asking me. Remind me to restart Claude Code.</span><button class="copy beet-btn" id="copy" type="button" aria-live="polite">Copy</button></div>
+    <div class="note for-codex"><span id="prompt-codex">Install ThinkTank in Codex. Run `codex plugin marketplace add tony8stark/thinktank`. If the marketplace is already present, run `codex plugin marketplace upgrade thinktank`. Run `codex plugin add thinktank@thinktank`. Check the version and enabled status with `codex plugin list -m thinktank --json`. Check whether claude and agy are available and tell me which reviewers I can use. Keep account details private. Do not install anything else or run paid tests. Tell me how to get started in a new chat.</span><button class="copy beet-btn" id="copy-codex" type="button" aria-live="polite">Copy</button></div>
+  </fieldset>
+  <p class="narrow">After installing, open a new chat in Codex or restart Claude Code.</p>
 </section>
 
 <section>
   <h2 class="squiggle">How to use it</h2>
-  <p class="narrow">No spells for robots: write the way you would to a colleague. The plugin kicks in on its own when it fits. For example:</p>
+  <p class="narrow">Write as you would to a colleague. Mention ThinkTank at the start when you want to call a panel.</p>
   <ul class="asks">
     <li>Fact-check this article before we publish, so nobody throws tomatoes</li>
     <li>Here are two contractors' terms: where's the catch and who do I pick?</li>
     <li>Traffic dropped 20%. Is it a fire or a fluke?</li>
-    <li>Look over the code changes: did we fix it or quietly break the button next door?</li>
+    <li>ThinkTank, ask Claude and Gemini to review this change. Did we fix the button or break the one next to it?</li>
   </ul>
-  <p class="narrow">Claude answered alone and you wanted a panel? Start your message with the command <kbd>/thinktank:thinktank</kbd>, then write your question. Don't need a panel? <kbd>/thinktank:thinktank off</kbd> sends the helpers on a smoke break for the rest of the chat. The slash at the start matters: that is how Claude knows for sure it is a command. Plain words ("run thinktank") usually work too, but not always.</p>
+  <p class="narrow">In Codex, say “ThinkTank off” to stop automatic panels for this chat. In Claude Code use <kbd>/thinktank:thinktank off</kbd>. Switch <kbd>off</kbd> to <kbd>on</kbd> to bring them back.</p>
 </section>
 
 <section>
   <h2 class="squiggle">What it will eat</h2>
-  <p class="narrow">A token is a piece of a word. Subscriptions count in tokens how much you have already talked to the AI. The plugin takes no money, but it does spend the limits of your subscriptions, and that is better known up front.</p>
-  <p class="narrow">Real numbers from 234 of the author's panels between 1 November and 9 December 2026. These are medians: half the panels cost less, half cost more.</p>
+  <p class="narrow">In Codex, GPT tokens pay for preparing the brief, checking answers and writing the report. The default panel makes no additional GPT calls. Opus and Sonnet use your Claude allowance. Gemini uses its own.</p>
+  <p class="narrow">How much do reviewers use in Claude Code? These medians come from 150 of the author’s panels between 1 November and 27 December 2026. Each used Claude, GPT and Gemini, with all heads responding and token counts available for all three groups.</p>
   <ul class="nums">
-    <li><b>4 or 5</b>heads in one panel</li>
-    <li><b>~82k</b>tokens for one Claude head, from the Claude limit</li>
-    <li><b>~39k</b>for one GPT head, from the ChatGPT limit. There are usually two or three</li>
-    <li><b>~35k</b>for the Gemini head, from the Gemini limit</li>
-    <li><b>~209k</b>tokens in total for one panel</li>
-    <li><b>1.5-5 min</b>to wait for the report</li>
+    <li><b>4 or 5</b>heads in 146 of the 150 panels</li>
+    <li><b>~79k</b>tokens per Claude head</li>
+    <li><b>~38k</b>per GPT head</li>
+    <li><b>~44k</b>per Gemini head</li>
+    <li><b>~218k</b>tokens for the panel</li>
+    <li><b>~205s</b>until the last GPT or Gemini reply</li>
   </ul>
-  <p class="narrow">Without a panel Claude just answers alone and none of this is spent. With a panel, for your Claude limit it is roughly as if one more Claude read the same material. Plus the main Claude's work on the report, which we did not measure. GPT and Gemini eat from their own subscriptions and leave the Claude limit alone.</p>
-  <p class="narrow">The author feeds it large chunks of code. A short question will cost you less. You will see your own numbers: the last line of every report shows them.</p>
+  <p class="narrow">These figures exclude the main conversation. Per-head numbers are the median of each panel’s average for that group. The separate medians do not add up to the median total.</p>
+  <p class="narrow">The author often sends large chunks of code. A short question usually costs fewer tokens. Check the end of your report for your panel’s usage.</p>
   <h3 class="sub">How not to burn your limit</h3>
-  <p class="narrow">On the cheapest subscriptions a panel is noticeable, so:</p>
+  <p class="narrow">A few ways to save tokens.</p>
   <ul class="tips">
-    <li>Don't tune anything: the Claude and GPT heads already run at the lowest reasoning level (low). Several quick answers find more than one long, thoughtful one.</li>
-    <li>Don't call a panel over small stuff. The plugin stays quiet on simple tasks anyway, and <kbd>/thinktank:thinktank off</kbd> turns it off for the rest of the chat.</li>
+    <li>In Codex you can choose the reviewers. Try “ThinkTank, ask only Gemini and Sonnet.”</li>
+    <li>Save panels for decisions that deserve a second opinion.</li>
     <li>Give it less material: one file instead of a whole folder. Every head reads everything you hand over.</li>
     <li>Claude limit melting? Set a lower reasoning level for the chat itself in Claude Code.</li>
   </ul>
@@ -355,10 +363,10 @@
 <section>
   <h2 class="squiggle">The unpleasant parts</h2>
   <div class="fine">
-    <div><h3>Where your text goes</h3><p>Your text is received by the companies whose AIs take part: Anthropic, OpenAI, Google, and with an OpenRouter key also OpenRouter and the owner of the AI you picked there. Don't hand over material you have no right to share with them.</p></div>
+    <div><h3>Where your text goes</h3><p>The selected providers receive the brief. These may include Anthropic, Google and OpenAI. When you use OpenRouter, both OpenRouter and the model provider receive the text. Only share material you have permission to send.</p></div>
     <div><h3>How long it takes</h3><p>A panel takes from a minute and a half to five minutes, fact-checking a long article takes longer. Enough time to pour yourself some borscht.</p></div>
-    <div><h3>How to update</h3><p>When a new version is out, a line about it appears at the end of the report. Reply "update thinktank" and Claude updates it itself.</p></div>
-    <div><h3>The service line</h3><p>The plugin adds one short service line to every message so Claude doesn't forget about the panel. Annoying? Type "turn off the thinktank reminder".</p></div>
+    <div><h3>How to update</h3><p>When a report mentions a new version, reply “Update ThinkTank” in the app where you use it.</p></div>
+    <div><h3>The reminder</h3><p>An optional line reminds your assistant when to call a panel. In Codex you can review it in Hooks settings. Say “Turn off the ThinkTank reminder” to disable it.</p></div>
     <div><h3>Not a guarantee</h3><p>Several AIs make mistakes too, just less often. Keep your own head switched on: the last word belongs to a human.</p></div>
   </div>
 </section>
@@ -392,12 +400,12 @@
     const pot = $("potBody"); pot.classList.remove("lid-shake"); void pot.getBoundingClientRect(); pot.classList.add("lid-shake");
     const s = $("say"); s.textContent = SAY[n]; s.classList.toggle("ready", n === 4);
   }));
-  $("copy").addEventListener("click", function () {
-    const b = this, el = $("prompt"), t = el.textContent;
+  document.querySelectorAll(".copy").forEach(button => button.addEventListener("click", function () {
+    const b = this, el = b.previousElementSibling, t = el.textContent;
     const done = () => { b.textContent = "Copied"; setTimeout(() => { b.textContent = "Copy"; }, 2000); };
-    const fallback = () => { const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r); try { document.execCommand("copy"); done(); } catch (e) { b.textContent = "Selected: press Ctrl+C"; } };
+    const fallback = () => { const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r); try { if (!document.execCommand("copy")) throw new Error(); done(); } catch (e) { b.textContent = "Selected: press Ctrl+C"; } };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, fallback); else fallback();
-  });
+  }));
 })();
 </script>
 </body>

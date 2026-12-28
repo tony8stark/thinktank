@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """factcheck.py: mechanics for the /thinktank:factcheck skill. The LLM work (claim extraction,
-adjudication, rewriting) is done by the orchestrating Claude session; this script does everything
+adjudication, rewriting) is done by the orchestrating session; this script does everything
 that must be deterministic: numbering, briefs, parallel web heads, quote verification, the claim
 matrix, the GPT Pro handoff packet and the ledger.
 
-  available                               print the channels this machine can run (agent is always there)
+  available                               print the channels this machine can run
   setup                                   check codex models, create the agy "factcheck" project
   init    <run> <source-file> [--context "audience, jurisdiction, period"] [--from PARENT_RUN]
   extract <run> [--timeout S]             independent claim extraction by one Sol head (no web)
   prep    <run> --heads SPEC [--only C1,C2] [--deep]
-  run     <run> [--timeout S]             launch every non-agent head (codex, agy, opencode, openrouter, local, command) in parallel (web on)
+  run     <run> [--timeout S]             launch every non-agent head (codex, claude, agy, opencode, openrouter, local, command) in parallel (web on)
   collect <run> [--agent-tokens opus-1=N] [--no-fetch]   parse answers, verify quotes, write matrix.md/merged.json
   packet  <run> [--revised FILE] [--parent RUN]   render handoff.md for GPT Pro from verdicts.json
   rehearse <run> [--head sol@ultra] [--timeout S] run the handoff on one codex head before GPT Pro sees it
@@ -17,8 +17,8 @@ matrix, the GPT Pro handoff packet and the ledger.
   misses  [--kind K] [--run SUBSTRING] [--since YYYY-MM-DD] [--list]   summarize or list recorded misses
 
 SPEC is a comma list of name[@effort][:count], e.g. "sol:3,gemini:1,opus:1".
-Names come from heads.json (see heads.py list): codex, agy, opencode, openrouter, local, command heads run here; agent heads
-(opus sonnet fable) are launched by the orchestrator with the Agent tool (general-purpose).
+Names come from heads.json (see heads.py list): codex, claude, agy, opencode, openrouter, local, command heads run here; agent heads
+(opus sonnet fable) are launched by the orchestrator in Claude Code with the Agent tool. In Codex they use the claude CLI.
 Default codex head is sol (gpt-6.2-sol). astra (gpt-6.3-astra) is opt-in only."""
 import sys, os, re, json, glob, time, hashlib, shutil, subprocess, unicodedata, difflib, argparse
 import urllib.request, urllib.error, urllib.parse, html.parser, ipaddress, socket, tempfile
@@ -226,6 +226,7 @@ def render_claims(claims, offset):
 
 
 TOOLS_LINE = {
+    "claude": "Use WebSearch and WebFetch for every claim. Ask WebFetch for exact verbatim sentences. Return the answer directly.",
     "command": "Use your web search and fetch tools for every claim. Copy each quote verbatim from the page you fetched, because a script will look for it on that page.",
     "codex": "Use your web search tool for every claim. Do not run shell commands and do not read local files.",
     "agy": "Use ONLY the search_web and read_url tools. Never run shell commands, never read or write files.",
@@ -370,7 +371,7 @@ def run_head(run, h, timeout):
                     elif ch in headreg.CALLS:
                         scr = os.path.join(run, "tmp", job); os.makedirs(scr, exist_ok=True)
                         call = headreg.CALLS[ch]
-                        kw = {"cwd": scr} if ch in ("opencode", "command") else {}
+                        kw = {"cwd": scr} if ch in ("claude", "opencode", "command") else {}
                         config = dict(REGISTRY[candidate["name"]], model=model, effort=effort)
                         status, p, c, r, cost = call(config, prompt, out, lf, timeout, web=True, effort=effort, **kw)
                     else:
@@ -393,7 +394,7 @@ def run_head(run, h, timeout):
     data = {"head": job, "channel": ch, "model": model, "effort": effort, "status": status,
             "latency_s": int(time.time() - start), "prompt_tok": p, "completion_tok": c, "reasoning_tok": r,
             "cost_usd": cost, "chars": os.path.getsize(out) if os.path.exists(out) else 0}
-    if ch == "openrouter": data["resolved_model"] = headreg.resolved_model(log) if status == "ok" else None
+    if ch in ("openrouter", "claude"): data["resolved_model"] = headreg.resolved_model(log) if status == "ok" else None
     suffix = ""
     if attempts > 1:
         data.update(requested_head=h["name"], requested_model=h["model"],

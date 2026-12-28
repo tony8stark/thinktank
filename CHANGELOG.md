@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.13.0 (2026-12-28)
+
+- ThinkTank and FactCheck now work in local Codex sessions as well as Claude Code. Both apps use the same GitHub marketplace, registry, briefs and reports. See the README for installation, or choose your app on the English or Ukrainian landing page.
+- In Codex the default review goes to Claude Opus, Claude Sonnet and Gemini. With one provider, the panel uses repeats and reports the shared model family. If neither provider is available, choose heads explicitly. The default adds no GPT or OpenRouter calls. The main Codex conversation still uses GPT, and heads you select or pin can have their own costs.
+- Codex runs Claude reviewers through Claude Code with a Claude plan login. ThinkTank gives them no tools. FactCheck gives them only WebSearch and WebFetch. The runner checks the reported tool list, keeps the model ID in the report and counts cache reads and writes. Claude Code as host keeps using its Agent tool.
+- FactCheck in Codex uses Claude reviewers by default. Extra GPT extraction and rehearsal require a request. In Claude Code, corrected two conflicting instructions. FactCheck no longer recommends Gemini automatically when only Antigravity is installed, and updates use `CLAUDE_CODE_EXECPATH` if the desktop app has no `claude` on PATH.
+- Checked with Codex CLI 0.180.0, Claude Code 2.1.358 and Antigravity CLI 1.6.4 on macOS. Opus, Sonnet and Gemini independently found both defects in a synthetic code example. Both Claude reviewers returned usable web evidence for an example domain. The script matched three quotes directly and marked two as corroborated on a page it could not read.
+
 ## 1.12.0 (2026-12-27)
 
 - New head `gemini-helium`: Gemini Helium (high) through the Antigravity CLI, Google's successor to Gemini 4 Hydrogen. `gemini` stays on Gemini 4 Neon and now falls back to Helium first, then Hydrogen, then 3.8 Flash. Ask for `gemini-helium` by name when you want a faster Gemini head. An agy that does not list Helium skips it, so nothing breaks there.

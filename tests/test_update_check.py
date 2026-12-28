@@ -213,3 +213,10 @@ def test_shipped_version_and_url_match_the_manifest(monkeypatch):
     assert heads.parse_version(manifest["version"])
     repo = manifest["repository"].split("github.com/")[1]
     assert heads.UPDATE_URL == f"https://raw.githubusercontent.com/{repo}/main/.claude-plugin/plugin.json"
+
+
+def test_codex_update_only_updates_its_own_marketplace(plugin):
+    plugin.installed("1.3.1"); plugin.published("1.4.0")
+    p = plugin.check(THINKTANK_HOST="codex")
+    assert "codex plugin marketplace upgrade thinktank" in p.stdout
+    assert "claude plugin" not in p.stdout

@@ -1,0 +1,26 @@
+{
+  "name": "thinktank",
+  "version": "1.13.0",
+  "description": "Get independent reviews from Claude and Gemini, or check claims against live sources. Codex verifies the findings and writes one report.",
+  "author": { "name": "tony8stark" },
+  "homepage": "https://alex-borshch.com/thinktank/",
+  "repository": "https://github.com/tony8stark/thinktank",
+  "license": "MIT",
+  "skills": "./skills/",
+  "hooks": "./hooks/hooks.json",
+  "interface": {
+    "displayName": "ThinkTank",
+    "shortDescription": "Second opinions and fact-checks from other models",
+    "longDescription": "Codex sends one brief to independent reviewers and checks their answers. Run locally with Claude Code or Antigravity CLI. FactCheck needs web-enabled heads. No extra GPT calls by default.",
+    "developerName": "Alex Borshch",
+    "category": "Developer Tools",
+    "websiteURL": "https://alex-borshch.com/thinktank/",
+    "composerIcon": "./.claude-plugin/icon.png",
+    "logo": "./.claude-plugin/icon.png",
+    "defaultPrompt": [
+      "Use ThinkTank to review this diff with Claude and Gemini.",
+      "Use ThinkTank FactCheck to verify this article against primary sources.",
+      "Which ThinkTank heads can I use on this machine?"
+    ]
+  }
+}

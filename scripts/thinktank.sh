@@ -1,20 +1,22 @@
 #!/bin/bash
 # thinktank.sh <run-dir> <brief.md> [--heads "sol:3,gemini:1"] [--timeout SEC]
-# Default codex head is sol (gpt-6.2-sol); astra is opt-in only.
-# Launches codex, agy, opencode, openrouter, local and command heads in parallel on ONE brief. Heads come from heads.json (heads.py).
-# Claude-family heads (opus, sonnet, fable) are launched by Claude via the Agent tool, not here.
+# Defaults depend on the orchestrator. In Codex, no extra GPT calls by default.
+# Launches claude, codex, agy, opencode, openrouter, local and command heads in parallel on ONE brief. Heads come from heads.json (heads.py).
+# In Claude Code, Agent heads are still launched by the orchestrator.
 # Writes out/<head>.md and out/<head>.meta.json; prints "THINKTANK DONE ok=N error=M"; exit 0 iff M=0.
-# thinktank.sh --available prints the channels this machine can run, one per line (agent is always there).
+# thinktank.sh --available prints the channels this machine can run, one per line.
 set -u
 HEADS_PY="$(cd "$(dirname "$0")" && pwd)/heads.py"
 [ "${1:-}" = "--available" ] && exec python3 "$HEADS_PY" available
 usage(){ echo 'usage: thinktank.sh <run-dir> <brief.md> [--heads SPEC] [--timeout SEC]' >&2; exit 2; }
 [ $# -ge 2 ] || usage
 RUN="$1"; BRIEF="$2"; shift 2
-HEADS="sol:3"; TIMEOUT=900
+HEADS_SET=0; TIMEOUT=900
 while [ $# -gt 0 ]; do case "$1" in
-  --heads) [ $# -ge 2 ] || usage; HEADS="$2"; shift 2;; --timeout) [ $# -ge 2 ] || usage; TIMEOUT="$2"; shift 2;;
+  --heads) [ $# -ge 2 ] || usage; HEADS_SET=1; HEADS="$2"; shift 2;; --timeout) [ $# -ge 2 ] || usage; TIMEOUT="$2"; shift 2;;
   *) echo "unknown arg $1" >&2; exit 2;; esac; done
+
+if [ "$HEADS_SET" = 0 ]; then HEADS=$(python3 "$HEADS_PY" default-panel) || exit 2; fi
 
 model_of(){ python3 "$HEADS_PY" model "$1"; }
 
@@ -32,7 +34,7 @@ for p in "${PARTS[@]}"; do
   SEEN="$SEEN$name,"
   model_of "$name" >/dev/null || { echo "FATAL: unknown head '$name' (known: $(python3 "$HEADS_PY" list | cut -f1 | tr '\n' ' '))" >&2; exit 2; }
   read -r ch _ <<< "$(model_of "$name")"
-  case "$ch" in codex|agy|opencode|openrouter|local|command|agent) ;; *) echo "unknown channel '$ch'" >&2; exit 2;; esac
+  case "$ch" in codex|claude|agy|opencode|openrouter|local|command|agent) ;; *) echo "unknown channel '$ch'" >&2; exit 2;; esac
   NAMES+=("$name")
   for ((i=1; i<=n; i++)); do JOBS+=("$name-$i"); done
 done
@@ -131,7 +133,7 @@ def num(x, f=int):
 data = {"head": head, "channel": ch, "model": model, "status": status, "latency_s": int(lat),
   "prompt_tok": num(p), "completion_tok": num(c), "reasoning_tok": num(r), "cost_usd": num(cost, float),
   "chars": os.path.getsize(out) if os.path.exists(out) else 0}
-if ch == "openrouter": data["resolved_model"] = resolved or None
+if ch in ("openrouter", "claude"): data["resolved_model"] = resolved or None
 if status == "error": data["failure"] = failure
 if len(sys.argv) > 13:
     requested_head, requested_model, answered_by, reason, attempts = sys.argv[13:18]
@@ -202,7 +204,7 @@ PYDONE
               -m "$model" -c model_reasoning_effort="\"$eff\"" -c 'notify=[]' -o "$answer" - < "$RUN/brief.md" > "$LOG" 2>&1 ) 3<&-
           rc=$?
           read -r p c r <<< "$(codex_tokens "$LOG")" ;;
-        agy|openrouter|opencode|local|command)
+        agy|claude|openrouter|opencode|local|command)
           budget="$TIMEOUT"
           args=(call "$candidate" "$RUN/brief.md" "$OUT" "$LOG" --timeout "$TIMEOUT" --cwd "$SCR")
           case "$ch" in
@@ -250,7 +252,9 @@ PYDONE
   done 3<<< "$chain"
   rm -f "$SCR"/pgid*
   local lat=$(( $(date +%s) - start )) resolved="" suffix=""
-  [ "$ch" != openrouter ] || [ "$status" != ok ] || resolved=$(python3 "$HEADS_PY" resolved-model "$LOG")
+  if [ "$status" = ok ] && { [ "$ch" = openrouter ] || [ "$ch" = claude ]; }; then
+    resolved=$(python3 "$HEADS_PY" resolved-model "$LOG")
+  fi
   if [ "$attempts" -gt 1 ]; then
     write_meta "$head" "$ch" "$model" "$status" "$lat" "$p" "$c" "$r" "$cost" "$resolved" "$reason" "$name" "$requested_model" "$candidate" "$first_reason" "$attempts"
     [ "$status" != ok ] || suffix=" (fallback: $candidate, $first_reason)"

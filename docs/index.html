@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#fdfdfb">
 <title>ThinkTank: не вір одному AI</title>
-<meta name="description" content="Безкоштовний плагін до Claude Code від Олексія Борща. Допитує кілька AI поодинці, зводить один звіт і перевіряє факти в тексті за джерелами. Що потрібно і як встановити одним повідомленням.">
+<meta name="description" content="Безкоштовний плагін для Claude Code і Codex від Олексія Борща. Допитує кілька AI поодинці, зводить один звіт і перевіряє факти в тексті за джерелами. Що потрібно і як встановити одним повідомленням.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Alex Borshch">
 <meta property="og:locale" content="uk_UA">
 <meta property="og:url" content="https://alex-borshch.com/uk/thinktank/">
 <meta property="og:title" content="ThinkTank: не вір одному AI">
-<meta property="og:description" content="Безкоштовний плагін до Claude Code від Олексія Борща. Допитує кілька AI поодинці, зводить один звіт і перевіряє факти в тексті за джерелами. Що потрібно і як встановити одним повідомленням.">
+<meta property="og:description" content="Безкоштовний плагін для Claude Code і Codex від Олексія Борща. Допитує кілька AI поодинці, зводить один звіт і перевіряє факти в тексті за джерелами. Що потрібно і як встановити одним повідомленням.">
 <meta property="og:image" content="https://alex-borshch.com/brand/og/thinktank-uk.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -76,7 +76,7 @@
   h3 { font-size: 1.05rem; font-weight: 700; margin: 0 0 0.3rem; }
   p { margin: 0 0 1rem; }
   .narrow { max-width: 40rem; }
-  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 1.4rem; margin-top: 1.4rem; }
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1.4rem; margin-top: 1.4rem; }
   .card { border: 2.5px solid var(--ink); border-radius: var(--blob); padding: 1.4rem 1.5rem 1.2rem; }
   .card:nth-child(even) { border-radius: 18px 225px 18px 255px / 255px 18px 225px 18px; }
   .card .name { font-family: var(--hand); font-weight: 700; font-size: 1.9rem; line-height: 1; color: var(--beet); display: block; margin-bottom: 0.1rem; }
@@ -92,6 +92,13 @@
   .os s { color: var(--muted); text-decoration-color: var(--beet); text-decoration-thickness: 2px; }
   .os small { font-family: var(--sans); font-size: 0.8125rem; color: var(--muted); margin-left: 0.3rem; }
 
+  .setup { border: 0; min-width: 0; margin: 0; padding: 0; }
+  .setup legend { font-weight: 700; padding: 0 0 0.65rem; }
+  .setup label { display: inline-block; cursor: pointer; padding: 0.35rem 0.85rem; font: 700 1.55rem/1.2 var(--hand); border-radius: var(--blob); border: 2px solid var(--ink); }
+  .setup input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .setup input:checked + label { color: #fff; background: var(--beet); border-color: var(--beet); }
+  .setup input:focus-visible + label { outline: 3px solid var(--ink); outline-offset: 3px; }
+  #for-claude:checked ~ .for-codex, #for-codex:checked ~ .for-claude { display: none; }
   .note { position: relative; border: 2.5px solid var(--ink); border-radius: 14px 28px 16px 30px / 28px 14px 30px 16px; background: #fffdf3; padding: 1.3rem 1.4rem 4.6rem; font-family: var(--mono); font-size: 0.875rem; line-height: 1.65; max-width: 46rem; white-space: pre-wrap; word-break: break-word; transform: rotate(-0.4deg); margin: 1.2rem 0 1.6rem; }
   .copy { position: absolute; right: 1rem; bottom: 0.9rem; font-size: 1.55rem; padding: 0.5rem 1.2rem 0.6rem; transform: rotate(-2deg); }
   .copy:hover { transform: rotate(1deg) scale(1.05); }
@@ -123,7 +130,7 @@
   .tips { margin: 0; padding-left: 1.2rem; max-width: 40rem; } .tips li { margin-bottom: 0.5rem; } .tips li::marker { color: var(--beet); }
   .sub { margin: 1.8rem 0 0.7rem; font-size: 1.15rem; }
   kbd { font-family: var(--mono); font-size: 0.875rem; border: 1.5px solid var(--ink); border-radius: 6px; padding: 0.05rem 0.4rem; white-space: nowrap; background: #fffdf3; }
-  .fine { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 1.2rem 2.5rem; }
+  .fine { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1.2rem 2.5rem; }
   .fine p { margin: 0; color: #3d3d3d; font-size: 0.9375rem; }
   footer { padding: 1.2rem 0 2.5rem; font-size: 0.875rem; color: var(--muted); border-top: 1px solid var(--rule); display: flex; flex-wrap: wrap; gap: 0.4rem 1.6rem; }
   @media (max-width: 560px) { .need li { grid-template-columns: 1fr; } .asks li:nth-child(even) { margin-left: 0; } }
@@ -148,7 +155,7 @@
 <div class="hero col">
   <div>
     <h1>Не вір одному AI. <span>Допитай кількох поодинці.</span></h1>
-    <p class="lede">ThinkTank розводить різні AI по кімнатах: ні підказок, ні спільного чату, ніхто ні в кого не списує. Потім Claude звіряє їхні свідчення й видає один звіт звичайними словами.</p>
+    <p class="lede">ThinkTank розводить різні AI по кімнатах. Ні підказок, ні спільного чату, ніхто ні в кого не списує. Потім Claude або Codex звіряє їхні свідчення й пише один зрозумілий звіт.</p>
     <a class="cta beet-btn" href="#install">Встановити ThinkTank</a>
     <span class="free">безкоштовно, жодних страшних команд</span>
   </div>
@@ -200,13 +207,13 @@
 <div class="col">
 <section>
   <h2 class="squiggle">Що це</h2>
-  <p class="narrow">ThinkTank це безкоштовний плагін до <a href="https://claude.com/product/claude-code">Claude Code</a> від Олексія Борща. Плагін це маленька надбудова, яка додає програмі нові вміння. Claude Code це режим програми Claude для комп'ютера (вкладка Code), де Claude працює з файлами на твоєму комп'ютері.</p>
-  <p class="narrow">Два бойові режими:</p>
+  <p class="narrow">Олексій Борщ зробив ThinkTank для <a href="https://claude.com/product/claude-code">Claude Code</a> і <a href="https://openai.com/codex/">Codex</a>. Це безкоштовний плагін. Ставиш його в ту програму, де зазвичай працюєш, і вона сама скликає нараду.</p>
+  <p class="narrow">Є два бойові режими.</p>
   <div class="two">
     <div class="card">
       <span class="name">Допит поодинці</span><span class="aka">він же нарада по різних кімнатах</span>
-      <p>Ставиш Claude запитання, а він тихцем роздає його кільком AI одразу: GPT від OpenAI, Gemini від Google і ще одному Claude. Чату між ними немає: кожен сидить окремо й чужих відповідей не бачить, тож змовитись не вийде.</p>
-      <p>Потім Claude зводить усе в один звіт: у чому всі згодні, що помітив лише один (це Claude перевіряє сам, перш ніж показати) і що ніхто не перевіряв. Годиться, щоб перевірити код, обрати один із кількох варіантів або зрозуміти, чи вірити висновку з цифр.</p>
+      <p>Пишеш у Codex, наприклад, «Перевір, чи ми нічого не зламали». Він розсилає те саме завдання двом моделям Claude та одній Gemini. Кожна відповідає сама й чужих відповідей не бачить.</p>
+      <p>У звіті побачиш, де думки збіглися, де розійшлися і чого ніхто не перевірив. Якщо помилку помітив лише один AI, твій помічник сам звірить його слова з кодом.</p>
     </div>
     <div class="card">
       <span class="name">Детектор брехні</span><span class="aka">він же перевірка фактів</span>
@@ -218,9 +225,9 @@
 
 <section>
   <h2 class="squiggle">Як це працює</h2>
-  <p class="narrow">Кожен окремий запит до AI ми називаємо «головою». Одна голова це один AI, який відповів сам і не підглядав до інших. Зазвичай голів чотири або п'ять: одному AI можна поставити те саме запитання двічі, і другого разу він помічає інше.</p>
+  <p class="narrow">Один окремий запит до AI називаємо «головою». Навіть якщо двічі запитати ту саму модель, удруге вона може помітити те, що проґавила спочатку. У Codex зазвичай радяться три голови, у Claude Code часто чотири або п'ять.</p>
   <svg class="flow" viewBox="0 0 640 500" role="img" aria-labelledby="flowT">
-    <title id="flowT">Схема: ти питаєш Claude, він роздає запитання головам у окремих кімнатах, потім зводить відповіді в один звіт</title>
+    <title id="flowT">Ти питаєш, Claude або Codex розсилає одне завдання різним моделям і звіряє відповіді.</title>
     <g filter="url(#wobble)">
       <rect class="ink paper" x="255" y="6" width="130" height="50" rx="14"/>
       <rect class="ink paper" x="130" y="100" width="380" height="54" rx="14"/>
@@ -240,20 +247,20 @@
       <path class="wall" d="M215 204 L215 322 M425 204 L425 322"/>
     </g>
     <text x="320" y="40">Ти</text>
-    <text x="320" y="136">Claude роздає запитання</text>
+    <text x="320" y="136">Claude або Codex</text>
     <use class="lg" href="#i-gpt" x="46" y="232" width="24" height="24"/><text x="122" y="254">GPT</text>
     <use class="lg" href="#i-gemini" x="262" y="232" width="24" height="24"/><text x="336" y="254">Gemini</text>
-    <use class="lg" href="#i-claude" x="456" y="232" width="24" height="24"/><text x="548" y="254">ще Claude</text>
+    <use class="lg" href="#i-claude" x="456" y="232" width="24" height="24"/><text x="548" y="254">Claude</text>
     <text class="sm" x="110" y="290">сама в кімнаті</text><text class="sm" x="320" y="290">сама в кімнаті</text><text class="sm" x="530" y="290">сама в кімнаті</text>
-    <text x="320" y="402">Claude звіряє й перевіряє</text>
+    <text x="320" y="402">Звірка відповідей</text>
     <text x="320" y="480" style="fill:#fdfdfb">Один звіт</text>
   </svg>
   <ol class="steps">
-    <li>Ти пишеш Claude запитання, як завжди.</li>
-    <li>Claude складає одне завдання для всіх і розсилає його одночасно.</li>
+    <li>Ставиш запитання у Claude Code або Codex.</li>
+    <li>Твій помічник складає одне завдання для всіх і розсилає його одночасно.</li>
     <li>Голови відповідають окремо. Одна одної не бачать.</li>
-    <li>Claude зводить відповіді: що сказали три голови й більше, що дві, а що лише одна. Те, що сказала одна, він перевіряє сам.</li>
-    <li>Ти отримуєш один звіт, а в останньому рядку видно, скільки на це пішло.</li>
+    <li>Помічник звіряє відповіді. Окремо перевіряє кожну знахідку, про яку згадала лише одна голова.</li>
+    <li>Отримуєш один звіт. Унизу видно, скільки токенів витратили голови.</li>
   </ol>
 </section>
 
@@ -290,10 +297,10 @@
 
 <section>
   <h2 class="squiggle">Що потрібно</h2>
-  <p class="narrow">Сам плагін безкоштовний і в гаманець не лізе: їсть ліміти підписок, які в тебе вже є. Що кидаємо в каструлю:</p>
+  <p class="narrow">Обери, де працюватимеш. Плагін безкоштовний. Кожна модель витрачає ліміт того акаунта, під яким ти в неї зайшов.</p>
   <ul class="need">
-    <li><span class="tag must">обов'язково</span><span><a href="https://claude.com/pricing">Платна підписка Claude</a>: Pro або Max, у безкоштовній версії Claude Code немає. Програму береш <a href="https://claude.com/download">тут</a>. Уже з нею одною плагін працює: радяться кілька окремих Claude.</span></li>
-    <li><span class="tag">бажано</span><span>І те, і те, а не одне з двох. Підписка ChatGPT і програма <a href="https://openai.com/codex/">Codex</a> від OpenAI: до наради приходить GPT. Звичайного ChatGPT на комп'ютері для цього мало, Codex це окрема програма. Шукати й ставити її самому не треба: під час встановлення Claude перевірить, чи вона є, і підкаже, що зробити. І Gemini через програму <a href="https://antigravity.google/">Antigravity</a> від Google. Найкорисніше підсилення: інші сімейства AI, навчені на інших даних. Таке різноманіття дає повнішу відповідь, а не перекошену в бік одного AI.</span></li>
+    <li><span class="tag must">Codex</span><span>Для наради потрібні <a href="https://openai.com/codex/">Codex</a> і хоча б один помічник на комп'ютері. Підійде <a href="https://claude.com/download">Claude Code</a> з підпискою Claude або Gemini через <a href="https://antigravity.google/">Antigravity</a>. Є обидва? Відповідатимуть Opus, Sonnet і Gemini. Для перевірки фактів знадобиться Claude Code або інша модель, яка вміє шукати й відкривати сторінки.</span></li>
+    <li><span class="tag must">Claude Code</span><span>Вистачить <a href="https://claude.com/pricing">підписки з доступом до Claude Code</a>. Відповідатимуть кілька голів Claude. Хочеш почути ще й GPT та Gemini? Додай Codex і Antigravity.</span></li>
     <li><span class="tag">за бажанням</span><span>Ключ <a href="https://openrouter.ai/">OpenRouter</a>: код доступу до цілої зграї інших AI з оплатою за кожен запит. Для тих, кому трьох кухарів на кухні замало.</span></li>
   </ul>
 </section>
@@ -301,52 +308,53 @@
 <section>
   <h2 class="squiggle">Для яких комп'ютерів</h2>
   <div class="os"><span>macOS<small>працює</small></span><span>Linux<small>працює</small></span><span><s>Windows</s><small>сюди борщ не завезли</small></span></div>
-  <p class="narrow">Windows не підтримується: не перевіряли, частина плагіна там не запуститься.</p>
+  <p class="narrow">У цій версії плагіна Windows ще не підтримуємо.</p>
 </section>
 
 <section id="install">
   <h2 class="squiggle">Як встановити</h2>
-  <p class="narrow">Ховай валер'янку: команд уводити не треба. Скопіюй цей текст, встав у Claude Code, і хай Claude сам робить брудну роботу: власноруч ставить собі наглядачів.</p>
-  <div class="note"><span id="prompt">Встанови мені плагін ThinkTank. Виконай по черзі дві команди: `claude plugin marketplace add tony8stark/thinktank`, а потім `claude plugin install thinktank@thinktank`. Якщо команди claude немає, запусти ті самі команди через "$CLAUDE_CODE_EXECPATH". Після цього перевір, чи є на цьому комп'ютері програми codex і agy, і поясни мені простими словами: що вже працює, чого бракує і що мені зробити, щоб у нараді були ще GPT і Gemini. Нічого більше не встановлюй без мого дозволу. Наприкінці скажи, що треба перезапустити Claude Code.</span><button class="copy beet-btn" id="copy" type="button">Скопіювати</button></div>
-  <ol class="steps">
-    <li>Відкрий програму Claude, вкладку Code, і почни нову розмову.</li>
-    <li>Встав скопійований текст і надішли. Так, це вся «магія».</li>
-    <li>Claude спитає дозволу виконати команди: погоджуйся, він працює на тебе.</li>
-    <li>Закрий програму Claude й відкрий знову. Усе, ти в банді.</li>
-  </ol>
+  <p class="narrow">Обери програму, скопіюй текст і надішли його в новому чаті. Нехай помічник сам собі поставить наглядачів.</p>
+  <fieldset class="setup">
+    <legend>Куди встановити ThinkTank?</legend>
+    <input type="radio" name="host" id="for-claude" checked><label for="for-claude">Claude Code</label>
+    <input type="radio" name="host" id="for-codex"><label for="for-codex">Codex</label>
+    <div class="note for-claude"><span id="prompt">Встанови мені ThinkTank у Claude Code. Виконай `claude plugin marketplace add tony8stark/thinktank`, потім `claude plugin install thinktank@thinktank`. Якщо команди claude немає, скористайся "$CLAUDE_CODE_EXECPATH". Перевір, чи є на комп'ютері codex і agy. Поясни, як запросити GPT і Gemini. Без мого дозволу більше нічого не встановлюй. Нагадай мені перезапустити Claude Code.</span><button class="copy beet-btn" id="copy" type="button" aria-live="polite">Скопіювати</button></div>
+    <div class="note for-codex"><span id="prompt-codex">Встанови мені ThinkTank у Codex. Додай каталог командою `codex plugin marketplace add tony8stark/thinktank`. Якщо він уже є, онови його командою `codex plugin marketplace upgrade thinktank`. Виконай `codex plugin add thinktank@thinktank`. Перевір версію і стан плагіна через `codex plugin list -m thinktank --json`. Перевір, чи доступні claude і agy та яких помічників я можу залучити. Не показуй даних облікових записів. Нічого більше не встановлюй і не запускай платних перевірок. Поясни, з чого почати в новому чаті.</span><button class="copy beet-btn" id="copy-codex" type="button" aria-live="polite">Скопіювати</button></div>
+  </fieldset>
+  <p class="narrow">Після встановлення відкрий новий чат у Codex або перезапусти Claude Code.</p>
 </section>
 
 <section>
   <h2 class="squiggle">Як користуватись</h2>
-  <p class="narrow">Жодних заклинань для роботів: пиши, як колезі. Плагін сам увімкнеться, коли доречно. Наприклад:</p>
+  <p class="narrow">Пиши, як колезі. Щоб напевно скликати нараду, згадай ThinkTank на початку повідомлення.</p>
   <ul class="asks">
     <li>Перевір факти в статті перед публікацією, щоб не закидали помідорами</li>
     <li>Ось умови двох підрядників: де підступ і кого обрати?</li>
     <li>Трафік упав на 20 %. Це пожежа чи випадковість?</li>
-    <li>Переглянь зміни в коді: полагодили чи тихо зламали сусідню кнопку?</li>
+    <li>ThinkTank, попроси Claude і Gemini перевірити зміни в коді. Ми полагодили кнопку чи зламали сусідню?</li>
   </ul>
-  <p class="narrow">Claude відповів сам, а хотілось наради? Почни повідомлення з команди <kbd>/thinktank:thinktank</kbd>, а далі пиши запитання. Нарада зайва? <kbd>/thinktank:thinktank off</kbd> відправить помічників на перекур до кінця розмови. Скісна риска на початку обов'язкова: так Claude точно зрозуміє, що це команда. Просто словами («запусти thinktank») теж зазвичай спрацьовує, але не завжди.</p>
+  <p class="narrow">У Codex напиши «ThinkTank off», щоб до кінця розмови помічник не кликав інших сам. У Claude Code для цього є команда <kbd>/thinktank:thinktank off</kbd>. Хочеш знову скликати наради? Заміни <kbd>off</kbd> на <kbd>on</kbd>.</p>
 </section>
 
 <section>
   <h2 class="squiggle">Скільки це з'їсть</h2>
-  <p class="narrow">Токен це шматочок слова. У токенах підписки рахують, скільки ти вже наговорив з AI. Грошей плагін не бере, але ліміти твоїх підписок витрачає, і про це краще знати наперед.</p>
-  <p class="narrow">Справжні цифри з 234 нарад автора з 1 листопада до 9 грудня 2026 року. Це серединні значення: половина нарад дешевша, половина дорожча.</p>
+  <p class="narrow">У Codex на підготовку завдання, перевірку відповідей і сам звіт ідуть токени GPT. За стандартних налаштувань додаткових запитів до GPT немає. Opus і Sonnet витрачають твій ліміт Claude, а Gemini має свій.</p>
+  <p class="narrow">А скільки витрачають голови у Claude Code? Автор порахував медіани за 150 нарад з 1 листопада до 27 грудня 2026 року. Взяв лише ті, де відповідали Claude, GPT і Gemini, усі голови впоралися й кожна група показала свої витрати.</p>
   <ul class="nums">
-    <li><b>4 або 5</b>голів у одній нараді</li>
-    <li><b>~82 тис.</b>токенів на одну голову Claude, з ліміту Claude</li>
-    <li><b>~39 тис.</b>на одну голову GPT, з ліміту ChatGPT. Зазвичай їх дві або три</li>
-    <li><b>~35 тис.</b>на голову Gemini, з ліміту Gemini</li>
-    <li><b>~209 тис.</b>токенів разом на одну нараду</li>
-    <li><b>1,5-5 хв</b>чекати на звіт</li>
+    <li><b>4 або 5</b>голів у 146 зі 150 нарад</li>
+    <li><b>~79 тис.</b>токенів на одну голову Claude</li>
+    <li><b>~38 тис.</b>на одну голову GPT</li>
+    <li><b>~44 тис.</b>на одну голову Gemini</li>
+    <li><b>~218 тис.</b>токенів за всю нараду</li>
+    <li><b>~205 с</b>чекали на останню відповідь GPT чи Gemini</li>
   </ul>
-  <p class="narrow">Без наради Claude просто відповідає сам, і нічого з цього не витрачається. З нарадою для твого ліміту Claude це приблизно так, ніби той самий матеріал прочитав іще один Claude. Плюс робота головного Claude над звітом: її ми не міряли. GPT і Gemini їдять зі своїх підписок і ліміт Claude не чіпають.</p>
-  <p class="narrow">Автор дає на перевірку великі шматки коду. На короткому запитанні в тебе вийде менше. Свої витрати побачиш сам: їх показує останній рядок кожного звіту.</p>
+  <p class="narrow">У цих цифрах немає витрат на основну розмову. Щоб порахувати витрати на одну голову, для кожної наради суму токенів групи поділили на кількість голів у ній. Медіани різних груп додавати не варто.</p>
+  <p class="narrow">Автор дає на перевірку великі шматки коду. На коротке запитання зазвичай іде менше токенів. Свої цифри шукай наприкінці звіту.</p>
   <h3 class="sub">Як не спалити ліміт</h3>
-  <p class="narrow">На найдешевших підписках нарада відчутна, тому:</p>
+  <p class="narrow">Кілька способів заощадити токени.</p>
   <ul class="tips">
-    <li>Нічого не крути: голови Claude і GPT уже працюють на найнижчому рівні міркування (low). Кілька швидких відповідей знаходять більше, ніж одна довга й задумлива.</li>
-    <li>Не клич нараду на дрібниці. На прості завдання плагін і сам не вмикається, а <kbd>/thinktank:thinktank off</kbd> вимикає його до кінця розмови.</li>
+    <li>У Codex можеш сам вибрати, кого питати. Напиши «ThinkTank, запитай лише Gemini та Sonnet».</li>
+    <li>Не скликай нараду через дрібниці. Часто вистачає однієї відповіді.</li>
     <li>Давай менше матеріалу: один файл замість цілої теки. Кожна голова читає все, що ти дав.</li>
     <li>Ліміт Claude тане? Постав у Claude Code нижчий рівень міркування для самої розмови.</li>
   </ul>
@@ -355,10 +363,10 @@
 <section>
   <h2 class="squiggle">Про неприємне</h2>
   <div class="fine">
-    <div><h3>Куди йде текст</h3><p>Твій текст отримують компанії, чиї AI беруть участь: Anthropic, OpenAI, Google, а з ключем OpenRouter ще й OpenRouter і власник обраного там AI. Не давай матеріалів, якими не маєш права з ними ділитися.</p></div>
+    <div><h3>Куди йде твій текст</h3><p>Матеріали отримують компанії, чиї моделі ти залучив. Це можуть бути Anthropic, Google і OpenAI. Якщо додаєш модель через OpenRouter, текст бачать і OpenRouter, і постачальник моделі. Надсилай лише те, чим маєш право ділитися.</p></div>
     <div><h3>Скільки триває</h3><p>Нарада триває від півтори до п'яти хвилин, перевірка фактів у довгій статті довше. Встигнеш налити борщу.</p></div>
-    <div><h3>Як оновити</h3><p>Коли виходить нова версія, у кінці звіту з'являється рядок про це. Відповідаєш «онови thinktank», і Claude оновлює сам.</p></div>
-    <div><h3>Службовий рядок</h3><p>До кожного повідомлення плагін додає короткий службовий рядок, щоб Claude не забував про нараду. Дратує? Напиши «вимкни нагадування thinktank».</p></div>
+    <div><h3>Як оновити</h3><p>Коли у звіті з'явиться повідомлення про нову версію, напиши «Онови ThinkTank» у тій програмі, де ним користуєшся.</p></div>
+    <div><h3>Нагадування</h3><p>Щоб помічник не забував про нараду, плагін може додавати до повідомлення коротке нагадування. У Codex його треба дозволити в налаштуваннях Hooks. Вимкнути можна словами «Вимкни нагадування ThinkTank».</p></div>
     <div><h3>Це не гарантія</h3><p>Кілька AI теж помиляються, просто рідше. Голову не вимикай: останнє слово за людиною.</p></div>
   </div>
 </section>
@@ -392,12 +400,12 @@
     const pot = $("potBody"); pot.classList.remove("lid-shake"); void pot.getBoundingClientRect(); pot.classList.add("lid-shake");
     const s = $("say"); s.textContent = SAY[n]; s.classList.toggle("ready", n === 4);
   }));
-  $("copy").addEventListener("click", function () {
-    const b = this, el = $("prompt"), t = el.textContent;
+  document.querySelectorAll(".copy").forEach(button => button.addEventListener("click", function () {
+    const b = this, el = b.previousElementSibling, t = el.textContent;
     const done = () => { b.textContent = "Скопійовано"; setTimeout(() => { b.textContent = "Скопіювати"; }, 2000); };
-    const fallback = () => { const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r); try { document.execCommand("copy"); done(); } catch (e) { b.textContent = "Виділено: Ctrl+C"; } };
+    const fallback = () => { const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r); try { if (!document.execCommand("copy")) throw new Error(); done(); } catch (e) { b.textContent = "Виділено: Ctrl+C"; } };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(done, fallback); else fallback();
-  });
+  }));
 })();
 </script>
 </body>

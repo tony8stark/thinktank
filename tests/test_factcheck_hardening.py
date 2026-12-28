@@ -514,7 +514,8 @@ def test_rehearse_valid_empty_findings(fc, tmp_path):
 
 
 def test_help_lists_every_runner_channel(fc):
-    assert "launch every non-agent head (codex, agy, opencode, openrouter, local, command)" in fc.__doc__
+    channels = fc.__doc__.split("launch every non-agent head (", 1)[1].split(")", 1)[0]
+    assert set(channels.split(", ")) == {"codex", *fc.headreg.CALLS}
 
 
 def test_cached_unsafe_redirect_is_rejected(fc, tmp_path):
