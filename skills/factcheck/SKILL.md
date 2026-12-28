@@ -28,6 +28,8 @@ Do not fire for opinion or marketing copy, code, translation, or a single fact (
 
 ## 2. Pick the tier
 
+The ThinkTank deep preference does not change FactCheck tiers. A deep round here rechecks claims with web-enabled heads. Gemini Carbon in the shipped registry has no page reader. In Codex, if Claude Code returns a different model for a manually requested Fable job, report the actual model from the failed meta and exclude that answer.
+
 ### In Codex
 
 Pick quick for low-stakes descriptions, standard for practical information and money for legal or financial consequences. Run `$FC available`, then `python3 "<root>/scripts/heads.py" default-panel --web standard` with the chosen tier. **Skip the Claude Code sizing rules.** Continue at section 3.

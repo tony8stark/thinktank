@@ -136,6 +136,22 @@ In Codex you can review the optional reminder under Hooks. Both hosts share the 
 
 If you registered the script by hand for a version before 1.7.0, remove that entry from `~/.claude/settings.json`, or you get the line twice.
 
+## Deep reviews
+
+For a single difficult decision, try **"ThinkTank deep, review this plan for migrating the database without downtime."** One brief goes to three reviewers in parallel.
+
+| Reviewer | Effort | How it runs |
+|---|---|---|
+| Claude Fable | High | Claude Code plan login in Codex, Agent tool in Claude Code |
+| Gemini Carbon | High | `gemini-carbon` (agy, gemini-4-carbon-high) |
+| Claude Opus | Low | Same channel as Fable, independent answer |
+
+That gives you three answers from two model families. The deep panel uses this fixed list. It skips pinned heads, command substitutes and fallback chains. The coordinating chat still uses tokens. Check your plan before enabling it. [Fable availability and usage credits](https://support.claude.com/en/articles/15424964-claude-fable-models-on-your-plan) and [Gemini Carbon access](https://antigravity.google/docs/models/) depend on the account.
+
+To make this automatic, say **"Enable ThinkTank deep for the hardest tasks."** To stop, say **"Turn off automatic ThinkTank deep."** This setting starts off and applies to both apps on this computer. The assistant judges the decision when the skill runs. A risky migration with several interacting systems or two competing explanations that survived testing qualify. File length alone does not. Ordinary panels and FactCheck keep their defaults.
+
+For script users, `python3 scripts/heads.py deep status` shows this preference. Use `deep on` or `deep off` to change it. Preview the fixed list with `python3 scripts/heads.py default-panel --deep`. With the Codex host selected, `bash scripts/thinktank.sh <new-run-dir> <brief.md> --deep` runs all three. Claude Code runs the two Claude agents itself. Use the same mode for retries. The runner checks the Carbon catalogue and the restricted agy project before sending the brief. If a model fails, the report names the missing reviewer. The Codex adapter rejects a different model returned in place of Fable and keeps its model ID and token counts.
+
 ## Requirements
 
 ### When Codex is the host
@@ -199,7 +215,7 @@ python3 scripts/heads.py set or-glm '{"channel": "openrouter", "model": "z-ai/gl
 
 **A new version of a model.** Replace the id when GLM 5.4 comes out, or use an OpenRouter alias such as `~z-ai/glm-latest`, which always points at the newest version. An exact id keeps a panel comparable from run to run; an alias can change without notice, so the run's meta file (`out/or-glm-1.meta.json`) records the model that really answered as `resolved_model`. `python3 scripts/heads.py check-models` lists your OpenRouter heads that are gone or have an expiry date.
 
-**Every panel, or only when asked.** A head you add joins a ThinkTank panel when you name it ("add or-glm:1"). To have it in every panel, ask your assistant or run `set or-glm '{"panel": 1}'`: that many copies join each run, up to 3, within the panel limit of 7 heads. FactCheck ignores `panel`; name the head there, and it needs `web: true`. Works on any channel except `agent`, including local and command heads.
+**Every ordinary panel, or only when asked.** A head you add joins a ThinkTank panel when you name it ("add or-glm:1"). To have it in every ordinary panel, ask your assistant or run `set or-glm '{"panel": 1}'`: that many copies join each run, up to 3, within the panel limit of 7 heads. Deep reviews and FactCheck ignore `panel`. To use a head in FactCheck, name it there, and it needs `web: true`. Works on any channel except `agent`, including local and command heads.
 
 **Price and provider on OpenRouter.** The prices in `models` are a lower bound. One model usually has many providers with different prices and quantizations, and [OpenRouter picks one for each request](https://openrouter.ai/docs/guides/routing/provider-selection) from price, speed and reliability, so the provider can change between runs. On 2026-10-31 GLM 5.3 was listed at $0.07 / $1.40 per million tokens, and a head with no route set answered from a $0.104 / $2.77 endpoint. `cost_usd` in the run's meta file is what a call really cost, and the head's log (`log/or-glm-1.log`) names the provider. To fix the route, set the head's `params`, which replaces any `params` it had:
 

@@ -5,6 +5,7 @@
     "luna":         {"channel": "codex", "model": "gpt-6-luna", "effort": "medium", "family": "openai", "web": true},
     "astra":        {"channel": "codex", "model": "gpt-6.3-astra", "effort": "low", "family": "openai", "web": true},
     "gemini":       {"channel": "agy", "model": "gemini-4-neon-high", "effort": "-", "family": "google", "web": true, "fallback": ["gemini-helium", "gemini-hydrogen", "gemini-flash"]},
+    "gemini-carbon": {"channel": "agy", "model": "gemini-4-carbon-high", "effort": "-", "family": "google", "web": false},
     "gemini-helium": {"channel": "agy", "model": "gemini-helium-high", "effort": "-", "family": "google", "web": true, "fallback": ["gemini-hydrogen", "gemini-flash"]},
     "gemini-hydrogen": {"channel": "agy", "model": "gemini-4-hydrogen-high", "effort": "-", "family": "google", "web": true, "fallback": ["gemini-flash"]},
     "gemini-flash": {"channel": "agy", "model": "gemini-3.8-flash-high", "effort": "-", "family": "google", "web": true},

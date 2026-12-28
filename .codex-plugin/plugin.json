@@ -1,6 +1,6 @@
 {
   "name": "thinktank",
-  "version": "1.13.0",
+  "version": "1.14.0",
   "description": "Get independent reviews from Claude and Gemini, or check claims against live sources. Codex verifies the findings and writes one report.",
   "author": { "name": "tony8stark" },
   "homepage": "https://alex-borshch.com/thinktank/",

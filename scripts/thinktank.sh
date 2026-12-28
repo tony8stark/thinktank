@@ -1,5 +1,5 @@
 #!/bin/bash
-# thinktank.sh <run-dir> <brief.md> [--heads "sol:3,gemini:1"] [--timeout SEC]
+# thinktank.sh <run-dir> <brief.md> [--heads "sol:3,gemini:1" | --deep] [--timeout SEC]
 # Defaults depend on the orchestrator. In Codex, no extra GPT calls by default.
 # Launches claude, codex, agy, opencode, openrouter, local and command heads in parallel on ONE brief. Heads come from heads.json (heads.py).
 # In Claude Code, Agent heads are still launched by the orchestrator.
@@ -8,15 +8,30 @@
 set -u
 HEADS_PY="$(cd "$(dirname "$0")" && pwd)/heads.py"
 [ "${1:-}" = "--available" ] && exec python3 "$HEADS_PY" available
-usage(){ echo 'usage: thinktank.sh <run-dir> <brief.md> [--heads SPEC] [--timeout SEC]' >&2; exit 2; }
+usage(){ echo 'usage: thinktank.sh <run-dir> <brief.md> [--heads SPEC | --deep] [--timeout SEC]' >&2; exit 2; }
 [ $# -ge 2 ] || usage
 RUN="$1"; BRIEF="$2"; shift 2
-HEADS_SET=0; TIMEOUT=900
+HEADS_SET=0; DEEP=0; TIMEOUT=900
 while [ $# -gt 0 ]; do case "$1" in
+  --deep) DEEP=1; shift ;;
   --heads) [ $# -ge 2 ] || usage; HEADS_SET=1; HEADS="$2"; shift 2;; --timeout) [ $# -ge 2 ] || usage; TIMEOUT="$2"; shift 2;;
   *) echo "unknown arg $1" >&2; exit 2;; esac; done
 
-if [ "$HEADS_SET" = 0 ]; then HEADS=$(python3 "$HEADS_PY" default-panel) || exit 2; fi
+if [ "$DEEP" = 1 ]; then
+  [ "$HEADS_SET" = 0 ] || usage
+  HEADS=$(python3 "$HEADS_PY" default-panel --deep) || exit 2
+elif [ "$HEADS_SET" = 0 ]; then
+  HEADS=$(python3 "$HEADS_PY" default-panel) || exit 2
+fi
+
+# Normal Fable jobs have the same id but a different effort. Never reuse their answers in a deep run.
+if [ -e "$RUN/tmp/deep" ]; then
+  [ "$DEEP" = 1 ] || { echo 'deep run: retry with --deep or use a new run directory' >&2; exit 2; }
+elif [ "$DEEP" = 1 ]; then
+  for prior in "$RUN"/out/*.meta.json; do
+    [ ! -e "$prior" ] || { echo 'use a new run directory for --deep' >&2; exit 2; }
+  done
+fi
 
 model_of(){ python3 "$HEADS_PY" model "$1"; }
 
@@ -57,6 +72,10 @@ for name in "${NAMES[@]}"; do
       else
         AGY_MODELS=""
       fi
+      if [ -z "$AGY_MODELS" ] && [ "$DEEP" = 1 ]; then
+        echo 'FATAL: cannot verify Gemini Carbon with agy models. Nothing was launched.' >&2
+        exit 3
+      fi
       [ -n "$AGY_MODELS" ] || echo "WARN: 'agy models' returned nothing, cannot pre-check agy models" >&2
     fi
     if [ -z "$offered_name" ] && candidate_offered "$ch" "$model"; then offered_name="$candidate"; fi
@@ -86,6 +105,10 @@ AGY_READY=0; AGY_MESSAGE=""
 if [ "$NEEDS_AGY" -eq 1 ]; then
   AGY_MESSAGE=$(python3 "$HEADS_PY" agy-project thinktank "$HOME/.local/share/thinktank/agy-thinktank" 2>&1)
   [ $? -ne 0 ] || AGY_READY=1
+fi
+if [ "$DEEP" = 1 ]; then
+  [ "$AGY_READY" = 1 ] || { echo 'FATAL: agy project unavailable. Nothing was launched.' >&2; exit 3; }
+  : > "$RUN/tmp/deep" || exit 2
 fi
 
 cleanup(){
@@ -122,10 +145,10 @@ with_timeout(){ # <sec> cmd...: record the group before allowing the child to la
     alarm $t; waitpid $pid, 0; my $rc = $?; unlink $ENV{THINKTANK_PGID};
     exit($rc & 127 ? 128 + ($rc & 127) : $rc >> 8)' "$@"; }
 
-write_meta(){ # head channel model status latency ptok ctok rtok cost resolved-model failure [requested-head requested-model answered-by fallback-reason attempts]
+write_meta(){ # head channel model effort status latency ptok ctok rtok cost resolved-model failure [requested-head requested-model answered-by fallback-reason attempts]
   python3 - "$RUN/out/$1.meta.json" "$@" <<'PY'
 import sys, json, os
-m, head, ch, model, status, lat, p, c, r, cost, resolved, failure = sys.argv[1:13]
+m, head, ch, model, effort, status, lat, p, c, r, cost, resolved, failure, *fallback = sys.argv[1:]
 out = os.path.join(os.path.dirname(m), head + ".md")
 def num(x, f=int):
     try: return f(x)
@@ -134,9 +157,10 @@ data = {"head": head, "channel": ch, "model": model, "status": status, "latency_
   "prompt_tok": num(p), "completion_tok": num(c), "reasoning_tok": num(r), "cost_usd": num(cost, float),
   "chars": os.path.getsize(out) if os.path.exists(out) else 0}
 if ch in ("openrouter", "claude"): data["resolved_model"] = resolved or None
+if ch == "claude": data["effort"] = effort
 if status == "error": data["failure"] = failure
-if len(sys.argv) > 13:
-    requested_head, requested_model, answered_by, reason, attempts = sys.argv[13:18]
+if fallback:
+    requested_head, requested_model, answered_by, reason, attempts = fallback
     data.update(requested_head=requested_head, requested_model=requested_model,
                 fallback_reason=reason, attempts=int(attempts))
     if status == "ok": data["answered_by"] = answered_by
@@ -208,6 +232,11 @@ PYDONE
           budget="$TIMEOUT"
           args=(call "$candidate" "$RUN/brief.md" "$OUT" "$LOG" --timeout "$TIMEOUT" --cwd "$SCR")
           case "$ch" in
+            claude)
+              if [ "$DEEP" = 1 ]; then
+                if [ "$candidate" = fable ]; then eff=high; else eff=low; fi
+                args+=(--effort "$eff")
+              fi ;;
             agy) budget=$((TIMEOUT + 60)); args+=(--agy-project thinktank) ;;
             local) budget=$((TIMEOUT * 4 + 60)); args+=(--queue-timeout "$((TIMEOUT * 3))") ;;
           esac
@@ -252,14 +281,14 @@ PYDONE
   done 3<<< "$chain"
   rm -f "$SCR"/pgid*
   local lat=$(( $(date +%s) - start )) resolved="" suffix=""
-  if [ "$status" = ok ] && { [ "$ch" = openrouter ] || [ "$ch" = claude ]; }; then
+  if [ "$ch" = claude ] || { [ "$status" = ok ] && [ "$ch" = openrouter ]; }; then
     resolved=$(python3 "$HEADS_PY" resolved-model "$LOG")
   fi
   if [ "$attempts" -gt 1 ]; then
-    write_meta "$head" "$ch" "$model" "$status" "$lat" "$p" "$c" "$r" "$cost" "$resolved" "$reason" "$name" "$requested_model" "$candidate" "$first_reason" "$attempts"
+    write_meta "$head" "$ch" "$model" "$eff" "$status" "$lat" "$p" "$c" "$r" "$cost" "$resolved" "$reason" "$name" "$requested_model" "$candidate" "$first_reason" "$attempts"
     [ "$status" != ok ] || suffix=" (fallback: $candidate, $first_reason)"
   else
-    write_meta "$head" "$ch" "$model" "$status" "$lat" "$p" "$c" "$r" "$cost" "$resolved" "$reason"
+    write_meta "$head" "$ch" "$model" "$eff" "$status" "$lat" "$p" "$c" "$r" "$cost" "$resolved" "$reason"
   fi
   [ "$status" != error ] || suffix=" ($reason)"
   echo "$status $head ${lat}s$suffix"

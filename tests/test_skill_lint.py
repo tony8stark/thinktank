@@ -441,13 +441,13 @@ def test_shell_parser_accepts_comments_and_multiline_arms(monkeypatch):
         'shift 2;; --timeout)', 'shift 2;;# --bogus) is just commentary\n  --timeout)')
         .replace('case "$1" in\n', 'case "$1" in # --bogus)\n # --also-bogus)\n', 1)
         .replace(';; esac; done', ';; # final arm\n esac\n done', 1))
-    assert accepted_flags("thinktank.sh")["run"] == {"--heads", "--timeout"}
+    assert accepted_flags("thinktank.sh")["run"] == {"--heads", "--timeout", "--deep"}
 
 
 def test_missing_shell_case_patterns_report_shape(monkeypatch):
     original = read
     monkeypatch.setattr(__import__(__name__), "read", lambda path: original(path).replace(
-        "--heads)", "heads)", 1).replace("--timeout)", "timeout)", 1))
+        "--heads)", "heads)", 1).replace("--timeout)", "timeout)", 1).replace("--deep)", "deep)", 1))
     with pytest.raises(AssertionError, match=r"thinktank\.sh:.*case arm"):
         accepted_flags("thinktank.sh")
 

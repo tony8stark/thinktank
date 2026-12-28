@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.14.0 (2026-12-28)
+
+- Ask for "ThinkTank deep" to send one difficult decision to Claude Fable at high effort, Gemini Carbon High and Claude Opus at low effort. To let the assistant choose this panel for the hardest reviews, say "Enable ThinkTank deep for the hardest tasks." Automatic deep reviews start off. The setting is shared by Codex and Claude Code on the same computer.
+- The new `gemini-carbon` head uses `gemini-4-carbon-high` through Antigravity. The deep panel checks the registry and Carbon availability, skips pins and substitutes, and never adds a GPT or OpenRouter head. Reviewers use their respective accounts and may consume usage credits. Ordinary reviews and FactCheck keep their defaults.
+- The Codex adapter records the effort it requested. If the Claude CLI returns a different model for Fable, the job fails and its actual model ID and token counts remain visible.
+- Live test in Codex with Claude Code 2.1.358 and Antigravity CLI 1.6.4 on macOS. Fable 5.2, Carbon High and Opus 5.6 each found both defects in a scheduling algorithm. Their fix matched an exhaustive reference on 22,621 short input lists. One example verifies the integration, not the relative quality of the models.
+
 ## 1.13.0 (2026-12-28)
 
 - ThinkTank and FactCheck now work in local Codex sessions as well as Claude Code. Both apps use the same GitHub marketplace, registry, briefs and reports. See the README for installation, or choose your app on the English or Ukrainian landing page.

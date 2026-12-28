@@ -2,7 +2,8 @@
 """heads.py: the head registry and the channels shared by thinktank.sh and factcheck.py.
 
   available                         channels this machine can run, one per line
-  default-panel [--web TIER]        default runner spec (Codex web tiers: quick, standard, money)
+  default-panel [--web TIER|--deep] runner spec (web tiers: quick, standard, money; deep: ThinkTank only)
+  deep on|off|status                let the skill select the deep panel for the hardest reviews
   list                              every head: name, channel, model, effort, family, web, available
   models [word ...]                 OpenRouter catalogue filtered by every word in id or name
   check-models                      missing or expiring OpenRouter heads (exit 1); catalogue failure exits 3
@@ -335,23 +336,26 @@ def is_socket_timeout(error):
     return isinstance(error, types) or isinstance(getattr(error, "reason", None), types)
 
 
-def reminder(action):
-    # On by default since 1.9.0: the file that exists is the one that switches it off.
-    switch = os.path.join(CONFIG_DIR, "reminder-off")
+def preference(name, action):
+    # The reminder is on by default. Automatic deep reviews are opt-in.
+    marker = "off" if name == "reminder" else "on"
+    switch = os.path.join(CONFIG_DIR, f"{name}-{marker}")
     try:
-        if action == "off":
+        if action == marker:
             os.makedirs(CONFIG_DIR, exist_ok=True)
             with open(switch, "a"):
                 pass
-        elif action == "on":
+        elif action != "status":
             try: os.unlink(switch)
             except FileNotFoundError: pass
-        try: os.unlink(os.path.join(CONFIG_DIR, "reminder"))   # the 1.7 and 1.8 switch file, no longer read
-        except OSError: pass
-        print("reminder: off" if os.path.exists(switch) else "reminder: on")
+        if name == "reminder":
+            try: os.unlink(os.path.join(CONFIG_DIR, "reminder"))   # retired 1.7 and 1.8 switch
+            except OSError: pass
+        enabled = not os.path.exists(switch) if name == "reminder" else os.path.isfile(switch)
+        print(f"{name}: " + ("on" if enabled else "off"))
         return 0
     except OSError as e:
-        print(f"reminder: {e.strerror}", file=sys.stderr)
+        print(f"{name}: {e.strerror}", file=sys.stderr)
         return 1
 
 
@@ -421,6 +425,26 @@ def available():
     if codex_host():
         return chans + (["claude"] if shutil.which("claude") else [])
     return chans + ["agent"]
+
+
+def deep_panel():
+    """Only the named models and transports. No paid substitutes or fallback chains."""
+    heads = registry()
+    in_codex = codex_host()
+    claude = "claude" if in_codex else "agent"
+    expected = (("fable", claude, "fable"), ("gemini-carbon", "agy", "gemini-4-carbon-high"),
+                ("opus", claude, "opus"))
+    for name, channel, model in expected:
+        h = heads.get(name, {})
+        if h.get("channel") != channel or h.get("model") != model or h.get("fallback"):
+            raise RegistryError(f"Deep panel needs {name} ({model} via {channel}) without fallbacks. Check the registry.")
+    if not shutil.which("agy"):
+        raise RegistryError("Deep panel needs agy with Gemini Carbon.")
+    if in_codex:
+        with tempfile.TemporaryDirectory() as scratch:
+            if not claude_plan(scratch):
+                raise RegistryError("Deep panel in Codex needs Claude Code with a plan login.")
+    return ",".join(name + ":1" for name, _, _ in expected)
 
 
 def default_panel(web=None):
@@ -1055,7 +1079,7 @@ def claude_result(stream, rc, tools, logf):
               usage.get("cache_read_input_tokens", 0), usage["output_tokens"]]
     if any(type(v) is not int or v < 0 for v in counts): raise ValueError
     logf.write(json.dumps({"id": result.get("session_id"), "model": model}) + "\n")
-    return answer, sum(counts[:3]), counts[3]
+    return answer, sum(counts[:3]), counts[3], model
 
 
 def call_claude(h, prompt, out, logf, timeout, web=False, effort=None, cwd=None):
@@ -1091,7 +1115,11 @@ def call_claude(h, prompt, out, logf, timeout, web=False, effort=None, cwd=None)
                 logf.write(f"TIMEOUT after {timeout}s\n")
                 return bad
             stream.seek(0)
-            answer, ptok, ctok = claude_result(stream, rc, tools, logf)
+            answer, ptok, ctok, actual = claude_result(stream, rc, tools, logf)
+        if h["model"] == "fable" and not re.fullmatch(r"claude-fable(?:-[\w.]+)*", actual):
+            # A provider-side switch to Opus must not count as a Fable opinion.
+            logf.write("error: model not found (Claude Code substituted a different model for Fable)\n")
+            return "error", ptok, ctok, None, None
         with open(out, "w", encoding="utf-8") as f: f.write(answer)
         # total_cost_usd is an API equivalent, not a charge to a plan login.
         return "ok", ptok, ctok, None, None
@@ -1237,10 +1265,10 @@ def _main(a):
             text = ""
         print("empty" if not text.strip() else "refusal" if is_refusal(text) else "ok")
         return 0
-    if cmd == "reminder":
+    if cmd in ("reminder", "deep"):
         if len(a) != 2 or a[1] not in ("on", "off", "status"):
-            raise RegistryError("usage: heads.py reminder on|off|status")
-        return reminder(a[1])
+            raise RegistryError(f"usage: heads.py {cmd} on|off|status")
+        return preference(cmd, a[1])
     if cmd == "set":
         if len(a) != 3: raise RegistryError("set <name> <json-object-or-null>")
         set_head(a[1], a[2]); return 0
@@ -1266,8 +1294,11 @@ def _main(a):
         return 1 if found else 0
     if cmd == "default-panel":
         parser = argparse.ArgumentParser(prog="heads.py default-panel")
-        parser.add_argument("--web", choices=("quick", "standard", "money"))
-        print(default_panel(parser.parse_args(a[1:]).web))
+        group = parser.add_mutually_exclusive_group()
+        group.add_argument("--web", choices=("quick", "standard", "money"))
+        group.add_argument("--deep", action="store_true")
+        args = parser.parse_args(a[1:])
+        print(deep_panel() if args.deep else default_panel(args.web))
         return 0
     if cmd == "panel":
         av = set(available())

@@ -394,7 +394,8 @@ def run_head(run, h, timeout):
     data = {"head": job, "channel": ch, "model": model, "effort": effort, "status": status,
             "latency_s": int(time.time() - start), "prompt_tok": p, "completion_tok": c, "reasoning_tok": r,
             "cost_usd": cost, "chars": os.path.getsize(out) if os.path.exists(out) else 0}
-    if ch in ("openrouter", "claude"): data["resolved_model"] = headreg.resolved_model(log) if status == "ok" else None
+    if ch in ("openrouter", "claude"):
+        data["resolved_model"] = headreg.resolved_model(log) if ch == "claude" or status == "ok" else None
     suffix = ""
     if attempts > 1:
         data.update(requested_head=h["name"], requested_model=h["model"],

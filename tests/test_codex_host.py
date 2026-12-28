@@ -208,3 +208,154 @@ def test_codex_manifest_and_hook(host):
     assert manifest['skills'] == './skills/'
     hook = invoke({**host,'PLUGIN_ROOT':ROOT}, root / 'hooks/thinktank-check.sh')
     assert 'ThinkTank' in hook.stdout and '/thinktank:' not in hook.stdout
+
+
+def carbon(env, offered='gemini-4-carbon-high', ready=True):
+    if ready:
+        (Path(env['HOME']) / '.gemini/config/projects').mkdir(parents=True, exist_ok=True)
+    install(env, 'agy', '''
+if [ "$1" = models ]; then echo "''' + offered + '''"; exit; fi
+if [ "$1" = --help ]; then echo "legacy agy"; exit; fi
+if [ "$1" != --project ] || [ "$2" != thinktank ]; then exit 1; fi
+while [ $# -gt 0 ]; do
+    if [ "$1" = --model ]; then echo "$2" >> "$HOME/agy.seen"; fi
+    shift
+done
+echo '{"response":"Carbon answer","usage":{"input_tokens":3,"output_tokens":2}}'
+''')
+
+
+def test_deep_is_opt_in_shared_and_separate_from_normal_panels(host, tmp_path):
+    claude(host)
+    carbon(host)
+    assert heads(host, 'deep', 'status').stdout.strip() == 'deep: off'
+    assert not (tmp_path / '.config/thinktank').exists()
+    assert heads(host, 'deep', 'on').stdout.strip() == 'deep: on'
+    assert heads(host, 'reminder', 'off').returncode == 0
+    assert heads(host, 'deep', 'status').stdout.strip() == 'deep: on'
+    assert heads(host, 'default-panel').stdout.strip() == 'opus:1,sonnet:1,gemini:1'
+    assert heads(host, 'default-panel', '--web', 'money').stdout.strip() == 'opus:2,sonnet:1'
+    assert heads(host, 'default-panel', '--deep', '--web', 'money').returncode == 2
+    assert 'carbon' not in heads(host, 'fallback', 'gemini').stdout
+    host['THINKTANK_HOST'] = 'claude'
+    assert heads(host, 'deep', 'status').stdout.strip() == 'deep: on'
+    assert heads(host, 'deep', 'off').stdout.strip() == 'deep: off'
+    assert heads(host, 'default-panel').stdout.strip() == 'sol:3'
+    assert heads(host, 'reminder', 'status').stdout.strip() == 'reminder: off'
+    assert heads(host, 'deep', 'invalid').returncode == 2
+    assert not (tmp_path / 'user.json').exists()
+
+
+def test_deep_runner_both_models_no_extra_gpt_or_paid_pins(host, tmp_path):
+    claude(host)
+    carbon(host)
+    install(host, 'codex', 'echo wrong > "$HOME/codex.seen"')
+    (tmp_path / 'user.json').write_text(json.dumps({'heads': {
+        'sol': {'channel':'codex','model':'paid','panel':1},
+        'gemini-carbon': {'channel':'agy','model':'gemini-4-carbon-high','family':'google','web':True}}}))
+    assert heads(host, 'default-panel', '--deep').stdout.strip() == 'fable:1,gemini-carbon:1,opus:1'
+    assert run(host, '--deep', '--heads', 'sol').returncode == 2
+    assert not (tmp_path / 'run').exists()
+    result = run(host, '--deep')
+    assert result.returncode == 0 and 'ok=3 error=0' in result.stdout, result.stderr + result.stdout
+    assert not (tmp_path / 'codex.seen').exists()
+    for name, effort in [('fable', 'high'), ('opus','low')]:
+        seen = read(tmp_path / (name+'-1.seen'))
+        args = seen['argv']
+        assert args[args.index('--effort')+1] == effort
+        assert args[args.index('--tools')+1] == ''
+        assert seen['input'] == (tmp_path / 'input.md').read_text()
+        meta = read(tmp_path / ('run/out/'+name+'-1.meta.json'))
+        assert meta['resolved_model'] == 'claude-'+name+'-test' and meta['effort'] == effort
+    assert (tmp_path / 'agy.seen').read_text() == 'gemini-4-carbon-high\n'
+    ledger = invoke(host, sys.executable, os.path.join(SCRIPTS, 'ledger.py'), 'run', '--topic', 'test')
+    assert ledger.returncode == 0
+    panel = read(tmp_path / 'run/summary.json')
+    assert not panel['single_family'] and not panel['below_minimum']
+    assert next(h['effort'] for h in panel['heads'] if h['head']=='fable-1') == 'high'
+    assert run(host, '--deep').stdout.count('skip ') == 3
+    assert (tmp_path / 'agy.seen').read_text() == 'gemini-4-carbon-high\n'
+    assert run(host, '--heads', 'fable').returncode == 2
+
+
+def test_deep_on_claude_host_keeps_claude_heads_in_agent_tool(host, tmp_path):
+    host['THINKTANK_HOST'] = 'claude'
+    carbon(host)
+    install(host, 'claude', 'echo wrong > "$HOME/claude.seen"')
+    assert heads(host, 'default-panel', '--deep').stdout.strip() == 'fable:1,gemini-carbon:1,opus:1'
+    result = run(host, '--deep')
+    assert result.returncode == 0 and 'ok=1 error=0' in result.stdout
+    assert not (tmp_path / 'claude.seen').exists()
+    assert (tmp_path / 'agy.seen').read_text() == 'gemini-4-carbon-high\n'
+    assert (tmp_path / 'run/out/gemini-carbon-1.md').read_text().strip() == 'Carbon answer'
+    assert not (tmp_path / 'run/out/fable-1.md').exists()
+
+
+def test_deep_cannot_reuse_low_effort_answers(host, tmp_path):
+    claude(host)
+    carbon(host)
+    assert run(host, '--heads', 'fable').returncode == 0
+    assert read(tmp_path / 'run/out/fable-1.meta.json')['effort'] == 'low'
+    assert run(host, '--deep').returncode == 2
+    assert not (tmp_path / 'agy.seen').exists()
+
+
+@pytest.mark.parametrize('override', [
+    {'gemini-carbon': None}, {'fable': None}, {'opus': None},
+    {'fable':{'channel':'codex','model':'fable'}},
+    {'opus':{'channel':'openrouter','model':'paid/opus'}},
+    {'gemini-carbon':{'channel':'agy','model':'gemini-4-neon-high'}},
+    {'gemini-carbon':{'channel':'agy','model':'gemini-4-carbon-high','fallback':['or-gpt']}},
+])
+def test_deep_does_not_follow_replaced_heads(host, tmp_path, override):
+    claude(host)
+    carbon(host)
+    (tmp_path / 'user.json').write_text(json.dumps({'heads': override}))
+    p = heads(host, 'default-panel', '--deep')
+    assert p.returncode == 2 and next(iter(override)) in p.stderr and not p.stdout
+
+
+@pytest.mark.parametrize('offered,ready', [('gemini-4-neon-high', True), ('', True),
+                                            ('gemini-4-carbon-high', False)])
+def test_deep_missing_carbon_stops_before_sending_the_brief(host, tmp_path, offered, ready):
+    claude(host)
+    carbon(host, offered, ready)
+    p = run(host, '--deep')
+    assert p.returncode == 3 and 'Nothing was launched.' in p.stderr
+    assert not list(tmp_path.glob('*.seen'))
+
+
+def test_deep_requires_claude_plan_and_agy(host, tmp_path):
+    claude(host)
+    assert 'agy' in heads(host, 'default-panel', '--deep').stderr
+    claude(host, auth='api_key')
+    carbon(host)
+    assert 'plan' in heads(host, 'default-panel', '--deep').stderr
+    assert run(host, '--deep').returncode == 2
+    assert not list(tmp_path.glob('*.seen'))
+
+
+def test_fable_substitution_is_not_counted_as_fable(host, tmp_path):
+    claude(host, 'reply["message"]["model"]="claude-opus-5-6"')
+    result = run(host, '--heads','fable')
+    assert result.returncode == 1 and 'ok=0 error=1' in result.stdout
+    meta = read(tmp_path / 'run/out/fable-1.meta.json')
+    assert meta['resolved_model'] == 'claude-opus-5-6' and meta['failure'] == 'missing_model'
+    assert meta['prompt_tok'] == 15 and not (tmp_path / 'run/out/fable-1.md').exists()
+    assert 'PRIVATE' not in (tmp_path / 'run/log/fable-1.log').read_text()
+
+
+def test_factcheck_keeps_deep_out_of_web_work_and_records_fable_switch(host, tmp_path):
+    claude(host, 'reply["message"]["model"]="claude-opus-5-6"')
+    carbon(host)
+    assert heads(host, 'deep', 'on').returncode == 0
+    (tmp_path / 'text').write_text('Sample fact.')
+    assert fc(host, 'init', 'text').returncode == 0
+    (tmp_path / 'fc/claims.json').write_text('[{"id":"C1","span":"Sample fact.","claim":"Sample fact."}]')
+    assert fc(host, 'prep', '--heads', 'gemini-carbon').returncode != 0
+    assert fc(host, 'prep', '--heads', 'fable').returncode == 0
+    fc(host, 'run')
+    m = read(tmp_path / 'fc/out/fable-1.meta.json')
+    assert m['status'] == 'error' and m['resolved_model'] == 'claude-opus-5-6'
+    assert not (tmp_path / 'fc/out/fable-1.md').exists()
+    assert not (tmp_path / 'agy.seen').exists()

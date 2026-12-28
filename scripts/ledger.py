@@ -268,7 +268,7 @@ def record(args):
         requested = h.get("requested_head") or head_name(h["head"])
         summary_heads.append({
             **{key: h.get(key) for key in ("head", "channel", "model", "status", "failure", "latency_s")},
-            **({"resolved_model": h["resolved_model"]} if h.get("resolved_model") else {}),
+            **{key: h[key] for key in ("resolved_model", "effort") if h.get(key)},
             "answered_by": answered_by,
             "family": families.get(answered_by or requested),
         })
